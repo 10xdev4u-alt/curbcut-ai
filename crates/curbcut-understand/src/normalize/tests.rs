@@ -79,6 +79,51 @@ fn a_quintillion_amount_of_money_does_not_panic() {
 }
 
 #[test]
+fn finite_magnitudes_above_u64_keep_their_exact_value() {
+    assert_eq!(spell_number(1e20, 0), "one hundred quintillion");
+    assert_eq!(spell_number(-1e20, 0), "minus one hundred quintillion");
+    assert_eq!(spell_number(2e19, 0), "twenty quintillion");
+    assert_eq!(spell_number(1.5e20, 0), "one hundred fifty quintillion");
+    assert_eq!(spell_number(1e21, 0), "one sextillion");
+}
+
+#[test]
+fn a_hundred_quintillion_amount_of_money_is_spoken_exactly() {
+    let parsed = Money::parse("100000000000000000000 USD").expect("the code form");
+    assert_eq!(parsed.speak(), "one hundred quintillion dollars");
+}
+
+#[test]
+fn decimals_that_a_large_magnitude_cannot_hold_are_dropped() {
+    assert_eq!(spell_number(1e20, 2), "one hundred quintillion");
+    assert_eq!(spell_number(1e20, MAX_DECIMALS), "one hundred quintillion");
+    assert_eq!(spell_number(1e21, MAX_DECIMALS), "one sextillion");
+}
+
+#[test]
+fn f64_precision_limits_are_honest() {
+    // At 1e20 one f64 step is 16384, so a one-unit change is not representable.
+    assert_eq!(1e20 + 1.0, 1e20);
+    assert_eq!(spell_number(1e20 + 1.0, 0), "one hundred quintillion");
+}
+
+#[test]
+fn magnitudes_outside_the_speakable_range_keep_the_ceiling() {
+    const U64_MAX_WORDS: &str = "eighteen quintillion four hundred forty-six quadrillion \
+        seven hundred forty-four trillion seventy-three billion seven hundred nine million \
+        five hundred fifty-one thousand six hundred fifteen";
+    // 1e39 is beyond u128; like infinity and f64::MAX it saturates to the
+    // documented u64::MAX ceiling instead of inventing digits (#241).
+    assert_eq!(spell_number(f64::MAX, 0), U64_MAX_WORDS);
+    assert_eq!(spell_number(1e39, 0), U64_MAX_WORDS);
+    assert_eq!(spell_number(f64::INFINITY, 0), U64_MAX_WORDS);
+    assert_eq!(
+        spell_number(f64::NEG_INFINITY, 0),
+        format!("minus {U64_MAX_WORDS}")
+    );
+}
+
+#[test]
 fn decimals_are_spelled_digit_by_digit() {
     assert_eq!(spell_number(2.5, 1), "two point five");
     assert_eq!(

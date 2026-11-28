@@ -26,7 +26,13 @@ measurements into speakable forms. `CC-044`.
   Negatives are prefixed with "minus".
 - `spell_number(value, decimals)` — the integer part in words, then "point" and
   the fraction digit by digit. Trailing zeros drop, so `3.50` is "three point
-  five". `MAX_DECIMALS` is 12.
+  five". `MAX_DECIMALS` is 12. Finite magnitudes up to `u128::MAX` use scale
+  words through `undecillion` (10^36); decimals that a magnitude cannot hold
+  are dropped. An `f64` carries only about 15-17 significant digits: near 1e20
+  one step is 16384, so trailing digits are not meaningful precision; a value
+  is spoken from the integer the `f64` actually holds. Magnitudes outside that
+  range, like infinity, speak the `u64::MAX` ceiling with "minus" for negatives;
+  NaN and `-0.0` are "zero".
 - `round_for_speech(value, decimals)` — explicit rounding for speech.
 
 ## Money
