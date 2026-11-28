@@ -17,7 +17,10 @@ Usage:
     python3 scripts/render_a11y_mapping.py --self-test
 
 ``--check`` also resolves every row's test link, so a renamed test fails the
-build rather than quietly orphaning a claim.
+build rather than quietly orphaning a claim. A ``.rs#fragment`` link resolves
+only when the fragment names a ``#[test] fn`` in a file under ``crates/`` (so
+``cargo test --workspace`` runs it); a mention in a comment, string, or helper
+does not count. A ``.md#fragment`` link still names a heading anchor.
 
 Exit codes:
     0  the documents are current (or were written), or the self-test passed
@@ -380,12 +383,122 @@ def slug(text: str) -> str:
     return "".join(out).strip("-")
 
 
+def _blank_non_code(text: str) -> str:
+    """Blanks comments and string/char literals, preserving newlines.
+
+    Offsets stay stable so a fragment inside a comment or a literal cannot be
+    mistaken for a declaration.
+    """
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text.startswith("//", i):
+            while i < n and text[i] != "\n":
+                out.append(" ")
+                i += 1
+        elif text.startswith("/*", i):
+            out.append("  ")
+            i += 2
+            while i < n and not text.startswith("*/", i):
+                out.append("\n" if text[i] == "\n" else " ")
+                i += 1
+            if i < n:
+                out.append("  ")
+                i += 2
+        elif text[i] == '"' or (
+            text[i] == "'"
+            and (
+                (i + 2 < n and text[i + 2] == "'")
+                or (i + 3 < n and text[i + 1] == "\\" and text[i + 3] == "'")
+            )
+        ):
+            # A `'` is a lifetime unless a closing `'` is close enough to make
+            # it a char literal; treating lifetimes as strings could swallow a
+            # later test declaration.
+            quote = text[i]
+            out.append(" ")
+            i += 1
+            while i < n:
+                if text[i] == "\\":
+                    out.append(" ")
+                    if i + 1 < n:
+                        out.append("\n" if text[i + 1] == "\n" else " ")
+                        i += 2
+                    else:
+                        i += 1
+                    continue
+                if text[i] == quote:
+                    out.append(" ")
+                    i += 1
+                    break
+                out.append("\n" if text[i] == "\n" else " ")
+                i += 1
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
+def _matching_bracket(text: str, open_at: int, opener: str, closer: str) -> int | None:
+    """Index of the closer matching `opener` at `open_at`, or None."""
+    depth = 0
+    for offset in range(open_at, len(text)):
+        if text[offset] == opener:
+            depth += 1
+        elif text[offset] == closer:
+            depth -= 1
+            if depth == 0:
+                return offset
+    return None
+
+
+def _skip_between(text: str, pos: int) -> int:
+    """Skips the tokens allowed between `#[test]` and the function name."""
+    n = len(text)
+    while pos < n:
+        while pos < n and text[pos].isspace():
+            pos += 1
+        if text.startswith("#[", pos):
+            end = _matching_bracket(text, pos + 1, "[", "]")
+            if end is None:
+                break
+            pos = end + 1
+            continue
+        visibility = re.match(r"pub\b(?:\s*\([^)]*\))?", text[pos:])
+        if visibility:
+            pos += visibility.end()
+            continue
+        modifier = re.match(r"(?:async|unsafe|const|extern)\b", text[pos:])
+        if modifier:
+            pos += modifier.end()
+            continue
+        break
+    return pos
+
+
+def declares_test(text: str, fragment: str) -> bool:
+    """Whether `text` declares `#[test] fn <fragment>(`."""
+    clean = _blank_non_code(text)
+    for match in re.finditer(r"#\[", clean):
+        end = _matching_bracket(clean, match.start() + 1, "[", "]")
+        if end is None or clean[match.start() + 2 : end].strip() != "test":
+            continue
+        pos = _skip_between(clean, end + 1)
+        if re.match(r"fn\s+" + re.escape(fragment) + r"\b\s*\(", clean[pos:]):
+            return True
+    return False
+
+
 def resolve_target(test: str, root: Path = ROOT) -> tuple[bool, str]:
     """Resolves a row's test target.
 
     Returns `(ok, detail)`. A target is a repository-relative path with an
-    optional ``#fragment``. For a Rust file the fragment must name a test; for a
-    Markdown file it must be the anchor of a heading.
+    optional ``#fragment``. For a Markdown file the fragment must be the anchor
+    of a heading. For a Rust file the path must be under ``crates/`` and the
+    fragment must name a function declared with ``#[test] fn <fragment>(``;
+    other attributes, visibility and modifiers may appear in between. A
+    mention in a comment, string literal, or non-test helper does not resolve.
     """
     if "#" in test:
         path, fragment = test.split("#", 1)
@@ -404,8 +517,10 @@ def resolve_target(test: str, root: Path = ROOT) -> tuple[bool, str]:
         if fragment not in anchors:
             return False, f"{test}: no heading with anchor {fragment}"
         return True, test
-    if fragment not in text:
-        return False, f"{test}: {path} does not name `{fragment}`"
+    if not path.startswith("crates/"):
+        return False, f"{test}: {path} is not under crates/"
+    if not declares_test(text, fragment):
+        return False, f"{test}: {path} does not declare `#[test] fn {fragment}(`"
     return True, test
 
 
@@ -530,7 +645,8 @@ pub const WCAG: &[MappingRow] = &[
         root = Path(tmp)
         (root / "crates" / "example").mkdir(parents=True)
         (root / "crates" / "example" / "tests.rs").write_text(
-            "fn the_test() {}\n", encoding="utf-8"
+            "#[cfg(test)]\n#[test]\n#[ignore]\npub fn the_test() {}\n",
+            encoding="utf-8",
         )
         (root / "docs").mkdir()
         (root / "docs" / "A11Y_AUDIT.md").write_text(
@@ -546,6 +662,45 @@ pub const WCAG: &[MappingRow] = &[
         assert not ok, detail
         ok, detail = resolve_target("docs/A11Y_AUDIT.md#no-such-heading", root)
         assert not ok, detail
+
+        # A fragment in a comment, a string literal, or a non-test helper is not
+        # a test target: a substring check must not accept it.
+        (root / "crates" / "comment").mkdir(parents=True)
+        (root / "crates" / "comment" / "fake.rs").write_text(
+            "// #[test]\n"
+            "// fn only_in_a_comment() {}\n"
+            "fn helper() { let only_in_a_helper = 1; let _ = only_in_a_helper; }\n"
+            'let text = "#[test] fn only_in_a_string() {}";\n',
+            encoding="utf-8",
+        )
+        for fragment in (
+            "only_in_a_comment",
+            "only_in_a_helper",
+            "only_in_a_string",
+        ):
+            ok, detail = resolve_target(f"crates/comment/fake.rs#{fragment}", root)
+            assert not ok, detail
+
+        # A #[test] on a different function does not back the target, and a
+        # test outside crates/ is not run by cargo test --workspace.
+        (root / "crates" / "comment" / "other.rs").write_text(
+            "#[test]\nfn other() {}\nfn fake_test() {}\n", encoding="utf-8"
+        )
+        ok, detail = resolve_target("crates/comment/other.rs#fake_test", root)
+        assert not ok, detail
+        (root / "scripts").mkdir()
+        (root / "scripts" / "outside.rs").write_text(
+            "#[test]\nfn the_test() {}\n", encoding="utf-8"
+        )
+        ok, detail = resolve_target("scripts/outside.rs#the_test", root)
+        assert not ok, detail
+
+        # A simple char literal before a real test must not hide it.
+        (root / "crates" / "comment" / "literal.rs").write_text(
+            "'a'\n#[test]\nfn real_test() {}\n", encoding="utf-8"
+        )
+        ok, detail = resolve_target("crates/comment/literal.rs#real_test", root)
+        assert ok, detail
         assert verify_links(rows, coga, root) == [], verify_links(rows, coga, root)
 
     print("render_a11y_mapping self-test: ok")
