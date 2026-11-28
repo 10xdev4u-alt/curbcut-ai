@@ -53,26 +53,239 @@ fn manual_anchors(text: &str) -> BTreeSet<String> {
 
 /// Resolves one row's test target against the repository.
 ///
-/// A target is a repository-relative path with a `#fragment`. For a Rust file
-/// the fragment must appear in the file; for a Markdown file it must be the
-/// anchor of a heading.
+/// A target is a repository-relative path with a `#fragment`. For a Markdown
+/// file the fragment must be the anchor of a heading. For a Rust file the path
+/// must be under `crates/` (so `cargo test --workspace` compiles and runs it)
+/// and the fragment must name a `#[test] fn <fragment>(`. A mention in a
+/// comment, string, or non-test helper does not resolve.
 fn resolve(test: &str) -> Result<(), String> {
     let (path, fragment) = split_target(test);
     let fragment = fragment.ok_or_else(|| format!("{test}: no #fragment"))?;
     let full = root().join(path);
     let text = std::fs::read_to_string(&full)
         .map_err(|error| format!("{test}: {}: {error}", full.display()))?;
+    resolve_source(test, path, fragment, &text)
+}
+
+/// Resolves a target against in-memory source text.
+///
+/// Split out from [`resolve`] so the rule can be exercised without writing a
+/// fixture to disk; `resolve` is the only caller that reads the repository.
+fn resolve_source(test: &str, path: &str, fragment: &str, text: &str) -> Result<(), String> {
     if path.ends_with(".md") {
-        if anchors(&text).contains(fragment) {
+        if anchors(text).contains(fragment) {
             Ok(())
         } else {
             Err(format!("{test}: no heading with anchor {fragment}"))
         }
-    } else if text.contains(fragment) {
+    } else if !path.starts_with("crates/") {
+        Err(format!("{test}: {path} is not under crates/"))
+    } else if declares_test(text, fragment) {
         Ok(())
     } else {
-        Err(format!("{test}: {path} does not name `{fragment}`"))
+        Err(format!(
+            "{test}: {path} does not declare `#[test] fn {fragment}(`"
+        ))
     }
+}
+
+/// Whether `text` declares `#[test] fn <fragment>(`.
+///
+/// Comments and string/char literals are blanked before scanning, so a mention
+/// in either cannot satisfy the rule. Between the `#[test]` attribute and the
+/// function name only whitespace, other attributes, visibility, and
+/// `async`/`unsafe`/`const`/`extern` modifiers are allowed. A `#[test]`
+/// attached to a different function does not count.
+fn declares_test(text: &str, fragment: &str) -> bool {
+    let clean = blank_non_code(text.as_bytes());
+    let bytes = clean.as_slice();
+    let name = fragment.as_bytes();
+    let mut i = 0;
+    while i + 1 < bytes.len() {
+        if bytes[i] == b'#' && bytes[i + 1] == b'[' {
+            if let Some(end) = matching(bytes, i + 1, b'[', b']') {
+                if trim_ascii(&bytes[i + 2..end]) == b"test" {
+                    let pos = skip_between(bytes, end + 1);
+                    if is_test_fn(bytes, pos, name) {
+                        return true;
+                    }
+                }
+                i = end + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Replaces comments and string/char literal contents with spaces, keeping
+/// newlines and byte offsets so the scanners below still see real code.
+fn blank_non_code(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                out.push(b' ');
+                i += 1;
+            }
+        } else if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            out.extend_from_slice(b"  ");
+            i += 2;
+            while i < bytes.len()
+                && !(bytes[i] == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'/')
+            {
+                out.push(if bytes[i] == b'\n' { b'\n' } else { b' ' });
+                i += 1;
+            }
+            if i < bytes.len() {
+                out.extend_from_slice(b"  ");
+                i += 2;
+            }
+        } else if bytes[i] == b'"' || is_char_literal(bytes, i) {
+            let quote = bytes[i];
+            // Blank one byte and let the loop below find the real closer.
+            // Blanking all three bytes of `'a'` here would make the loop hunt
+            // for a second closer and swallow every test that follows.
+            out.push(b' ');
+            i += 1;
+            while i < bytes.len() {
+                if bytes[i] == b'\\' {
+                    out.push(b' ');
+                    if i + 1 < bytes.len() {
+                        out.push(if bytes[i + 1] == b'\n' { b'\n' } else { b' ' });
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                    continue;
+                }
+                if bytes[i] == quote {
+                    out.push(b' ');
+                    i += 1;
+                    break;
+                }
+                out.push(if bytes[i] == b'\n' { b'\n' } else { b' ' });
+                i += 1;
+            }
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// `'` starts a char literal only when a closing `'` follows within four bytes.
+/// Lifetimes such as `'a` are left alone so they cannot swallow a later test.
+fn is_char_literal(bytes: &[u8], pos: usize) -> bool {
+    if bytes[pos] != b'\'' {
+        return false;
+    }
+    if pos + 2 < bytes.len() && bytes[pos + 2] == b'\'' {
+        return true;
+    }
+    pos + 3 < bytes.len() && bytes[pos + 1] == b'\\' && bytes[pos + 3] == b'\''
+}
+
+/// Byte index of the closer matching the opener at `open`.
+fn matching(bytes: &[u8], open: usize, opener: u8, closer: u8) -> Option<usize> {
+    let mut depth = 0usize;
+    for (offset, byte) in bytes[open..].iter().enumerate() {
+        if *byte == opener {
+            depth += 1;
+        } else if *byte == closer {
+            depth -= 1;
+            if depth == 0 {
+                return Some(open + offset);
+            }
+        }
+    }
+    None
+}
+
+fn trim_ascii(mut bytes: &[u8]) -> &[u8] {
+    while bytes.first().is_some_and(u8::is_ascii_whitespace) {
+        bytes = &bytes[1..];
+    }
+    while bytes.last().is_some_and(u8::is_ascii_whitespace) {
+        bytes = &bytes[..bytes.len() - 1];
+    }
+    bytes
+}
+
+fn is_ident_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+fn starts_with_word(bytes: &[u8], pos: usize, word: &[u8]) -> bool {
+    bytes[pos..].starts_with(word)
+        && (pos + word.len() == bytes.len() || !is_ident_byte(bytes[pos + word.len()]))
+}
+
+/// Skips the tokens allowed between `#[test]` and the function name.
+fn skip_between(bytes: &[u8], mut pos: usize) -> usize {
+    loop {
+        while pos < bytes.len() && bytes[pos].is_ascii_whitespace() {
+            pos += 1;
+        }
+        if pos + 1 < bytes.len() && bytes[pos] == b'#' && bytes[pos + 1] == b'[' {
+            if let Some(end) = matching(bytes, pos + 1, b'[', b']') {
+                pos = end + 1;
+                continue;
+            }
+        }
+        if starts_with_word(bytes, pos, b"pub") {
+            pos += 3;
+            while pos < bytes.len() && bytes[pos].is_ascii_whitespace() {
+                pos += 1;
+            }
+            if pos < bytes.len() && bytes[pos] == b'(' {
+                if let Some(end) = matching(bytes, pos, b'(', b')') {
+                    pos = end + 1;
+                }
+            }
+            continue;
+        }
+        let mut advanced = false;
+        for modifier in [&b"async"[..], b"unsafe", b"const", b"extern"] {
+            if starts_with_word(bytes, pos, modifier) {
+                pos += modifier.len();
+                advanced = true;
+                break;
+            }
+        }
+        if advanced {
+            continue;
+        }
+        return pos;
+    }
+}
+
+/// Whether a function named `name` starts at `pos`.
+fn is_test_fn(bytes: &[u8], pos: usize, name: &[u8]) -> bool {
+    if !starts_with_word(bytes, pos, b"fn") {
+        return false;
+    }
+    let mut cursor = pos + 2;
+    if cursor >= bytes.len() || !bytes[cursor].is_ascii_whitespace() {
+        return false;
+    }
+    while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+        cursor += 1;
+    }
+    if !bytes[cursor..].starts_with(name) {
+        return false;
+    }
+    cursor += name.len();
+    if cursor < bytes.len() && is_ident_byte(bytes[cursor]) {
+        return false;
+    }
+    while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+        cursor += 1;
+    }
+    cursor < bytes.len() && bytes[cursor] == b'('
 }
 
 /// Criterion ids with a recorded `pass` in the audit results table.
@@ -118,6 +331,140 @@ fn manual_fragments() -> BTreeSet<String> {
         .filter_map(|row| split_target(row.test).1)
         .map(str::to_string)
         .collect()
+}
+
+/// A `.rs#fragment` target must name a real `#[test] fn`, not merely contain
+/// the fragment as text. These tests exercise [`resolve_source`] in memory so
+/// the rule is checked without writing fixtures into the repository.
+#[test]
+fn a_rust_fragment_in_only_a_comment_is_rejected() {
+    let source = "// fn fake_test() {}\nfn helper() {}\n";
+    assert!(
+        resolve_source(
+            "crates/curbcut-cli/tests/example.rs#fake_test",
+            "crates/curbcut-cli/tests/example.rs",
+            "fake_test",
+            source,
+        )
+        .is_err(),
+        "a fragment that only appears in a comment must not resolve"
+    );
+}
+
+#[test]
+fn a_char_literal_before_a_real_test_does_not_hide_it() {
+    // A simple char literal must not swallow the rest of the file while
+    // comments/strings are blanked; the Python resolver follows the same rule.
+    for source in [
+        "'a'\n#[test]\nfn real_test() {}\n",
+        "'\\n'\n#[cfg(test)]\n#[test]\nfn real_test() {}\n",
+        "fn prior() { let c = 'x'; }\n#[test]\nfn real_test() {}\n",
+    ] {
+        assert!(
+            resolve_source(
+                "crates/curbcut-cli/tests/example.rs#real_test",
+                "crates/curbcut-cli/tests/example.rs",
+                "real_test",
+                source,
+            )
+            .is_ok(),
+            "a real #[test] after a char literal must resolve: {source:?}"
+        );
+    }
+}
+
+#[test]
+fn a_rust_fragment_in_only_a_helper_is_rejected() {
+    let source = "fn helper() { let fake_test = 1; let _ = fake_test; }\n";
+    assert!(
+        resolve_source(
+            "crates/curbcut-cli/tests/example.rs#fake_test",
+            "crates/curbcut-cli/tests/example.rs",
+            "fake_test",
+            source,
+        )
+        .is_err(),
+        "a fragment that only appears in a non-test helper must not resolve"
+    );
+}
+
+#[test]
+fn a_rust_target_outside_crates_is_rejected() {
+    let source = "#[test]\nfn real_test() {}\n";
+    assert!(
+        resolve_source(
+            "scripts/example.rs#real_test",
+            "scripts/example.rs",
+            "real_test",
+            source
+        )
+        .is_err(),
+        "a test outside crates/ is not run by cargo test --workspace"
+    );
+}
+
+#[test]
+fn a_test_attribute_on_another_function_does_not_count() {
+    let source = "#[test]\nfn other_test() {}\n\nfn fake_test() {}\n";
+    assert!(
+        resolve_source(
+            "crates/curbcut-cli/tests/example.rs#fake_test",
+            "crates/curbcut-cli/tests/example.rs",
+            "fake_test",
+            source,
+        )
+        .is_err(),
+        "a #[test] attached to a different function must not resolve the target"
+    );
+}
+
+#[test]
+fn a_real_test_function_is_accepted() {
+    let source = "#[test]\nfn real_test() {}\n";
+    assert!(
+        resolve_source(
+            "crates/curbcut-cli/tests/example.rs#real_test",
+            "crates/curbcut-cli/tests/example.rs",
+            "real_test",
+            source,
+        )
+        .is_ok(),
+        "a real #[test] fn under crates/ must resolve"
+    );
+}
+
+#[test]
+fn other_attributes_between_test_and_fn_are_allowed() {
+    let source = "#[cfg(test)]\n#[test]\n#[ignore]\npub fn real_test() {}\n";
+    assert!(
+        resolve_source(
+            "crates/curbcut-cli/tests/example.rs#real_test",
+            "crates/curbcut-cli/tests/example.rs",
+            "real_test",
+            source,
+        )
+        .is_ok(),
+        "attributes and visibility between #[test] and the fn must be allowed"
+    );
+}
+
+#[test]
+fn markdown_fragment_behavior_is_unchanged() {
+    let doc = "# Real heading\n\n## Another heading\n";
+    assert!(
+        resolve_source(
+            "docs/example.md#real-heading",
+            "docs/example.md",
+            "real-heading",
+            doc
+        )
+        .is_ok(),
+        "a Markdown fragment is still a heading anchor"
+    );
+    assert!(
+        resolve_source("docs/example.md#missing", "docs/example.md", "missing", doc).is_err(),
+        "a missing Markdown anchor must still fail"
+    );
 }
 
 #[test]
