@@ -40,12 +40,15 @@ is released; see [`docs/NETWORK_POLICY.md`](docs/NETWORK_POLICY.md). Accessibili
 
 | Guarantee | How it is enforced |
 | --- | --- |
-| No screen content in logs | A CI test greps logs, dumps, and crash reports for fixture strings. |
+| No screen content in logs | CI runs redaction unit tests, a repository canary scan (`scripts/check_no_content_logging.py`), and a panic-payload silence check (`scripts/check_panic_silence.py`). |
 | Offline build makes no network calls | A CI socket guard (`scripts/socket_guard.py`) over the `net_probe` example, plus the opt-in `net` feature. |
 | No action without consent | Capability token + action log; a test asserts denied writes are no-ops. |
 | Frames do not persist | Zeroize-on-drop with guard-byte tests. |
 | Model guard is tested | Hash vectors and a test-only HMAC release-MAC guard run in CI; no production loader or Ed25519 backend is wired (docs/MODEL_GUARD.md). |
-| Keys are not in the repo | No key material is committed; no keychain adapter or secret-scanning CI job ships yet (F-01/F-02). |
+
+## Not yet enforced (F-01/F-02)
+
+- Keys are not in the repo. No key material is committed; no keychain adapter or secret-scanning CI job ships yet (F-01/F-02).
 
 ## Supply chain
 
