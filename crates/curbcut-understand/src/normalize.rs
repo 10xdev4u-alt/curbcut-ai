@@ -49,7 +49,7 @@ const TENS: [&str; 10] = [
     "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
 ];
 
-const SCALES: [&str; 7] = [
+const SCALES: [&str; 13] = [
     "",
     "thousand",
     "million",
@@ -57,20 +57,26 @@ const SCALES: [&str; 7] = [
     "trillion",
     "quadrillion",
     "quintillion",
+    "sextillion",
+    "septillion",
+    "octillion",
+    "nonillion",
+    "decillion",
+    "undecillion",
 ];
 
 /// Spells the magnitude of an integer in words, without a sign.
 ///
-/// The seven scales cover every `u64`, so no magnitude has to pass through a
-/// signed cast on its way to words.
-fn spell_unsigned(mut magnitude: u64) -> String {
+/// The scales through `undecillion` (10^36) cover every `u128`, so no magnitude
+/// has to pass through a signed cast on its way to words.
+fn spell_unsigned(mut magnitude: u128) -> String {
     if magnitude == 0 {
         return "zero".to_string();
     }
     let mut parts: Vec<String> = Vec::new();
     let mut scale = 0_usize;
     while magnitude > 0 {
-        let chunk = magnitude % 1_000;
+        let chunk = (magnitude % 1_000) as u64;
         if chunk > 0 {
             let mut text = under_1000(chunk);
             if !SCALES[scale].is_empty() {
@@ -89,7 +95,7 @@ fn spell_unsigned(mut magnitude: u64) -> String {
 /// Spells an integer in words.
 pub fn spell_integer(value: i64) -> String {
     let negative = value < 0;
-    let text = spell_unsigned(value.unsigned_abs());
+    let text = spell_unsigned(value.unsigned_abs() as u128);
     if negative {
         format!("minus {text}")
     } else {
@@ -148,22 +154,42 @@ fn digit_word(digit: char) -> &'static str {
 /// Spells a number with a fixed number of decimal places.
 ///
 /// Trailing zeros in the fraction are dropped, so `3.50` is "three point five".
+///
+/// A finite magnitude that fits in `u128` is spoken from the integer the `f64`
+/// actually holds: near 1e20 one step is 16384, so trailing digits are not
+/// meaningful precision. Decimals are dropped as a magnitude grows; a magnitude
+/// outside the `u128` range, like infinity, keeps the `u64::MAX` ceiling from
+/// #241 rather than inventing a different value.
 pub fn spell_number(value: f64, decimals: u32) -> String {
+    if value.is_nan() {
+        return "zero".to_string();
+    }
     let mut decimals = decimals.min(MAX_DECIMALS);
     let negative = value < 0.0;
     let magnitude = value.abs();
     // Scaling a large magnitude can overflow u64 (or f64). Drop decimal places
     // until the scaled value fits, so the whole part never wraps through a
-    // signed cast. A magnitude that still does not fit saturates at u64::MAX.
+    // signed cast. Keeping the u64 ceiling for the scaled fraction also avoids
+    // speaking rounding artifacts from f64 multiplication at high scales.
     let scaled = loop {
         let factor = 10_f64.powi(i32::try_from(decimals).unwrap_or(i32::MAX));
         let scaled = (magnitude * factor).round();
         if decimals == 0 || (scaled.is_finite() && scaled < u64::MAX as f64) {
-            break scaled as u64;
+            break scaled;
         }
         decimals -= 1;
     };
-    let divisor = 10_u64.pow(decimals);
+    // Once decimals are gone, `scaled` is the whole magnitude. Widen it to
+    // u128 so finite values above u64 keep their own words. Values outside
+    // u128 (including infinity) keep the documented saturation ceiling.
+    let scaled = if !scaled.is_finite() || scaled >= u128::MAX as f64 {
+        // Keep the exact u64::MAX ceiling from #241. Casting through f64 would
+        // round 2^64-1 up to 2^64, changing the spoken value by one.
+        u64::MAX as u128
+    } else {
+        scaled as u128
+    };
+    let divisor = 10_u128.pow(decimals);
     let whole = scaled / divisor;
     let fraction = scaled % divisor;
 
