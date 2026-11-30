@@ -145,24 +145,37 @@ impl Rect {
 
     /// Intersection over union, in `0.0..=1.0`.
     ///
-    /// The union is computed in `u128`. Two maximal rectangles have a combined
-    /// area past `u64::MAX`; saturating there clamps the denominator and scores
-    /// a single rectangle above one. `intersection` already guarantees the
-    /// overlap is no larger than either operand, so the subtraction cannot
-    /// underflow.
+    /// Both operands contribute their covered (saturated) area, not their raw
+    /// `width * height`: mixing the two scores a rectangle below `1.0` against
+    /// itself once an edge clamps. The union is computed in `u128`, so two
+    /// maximal rectangles cannot clamp the denominator. `intersection` bounds
+    /// the overlap by both operands' saturated spans, so the subtraction
+    /// cannot underflow.
     pub fn iou(self, other: Self) -> f32 {
         match self.intersection(other) {
             Some(overlap) if !self.is_empty() => {
-                let union =
-                    u128::from(self.area()) + u128::from(other.area()) - u128::from(overlap.area());
+                let overlap_area = u128::from(overlap.area());
+                let union = Self::effective_area(self) + Self::effective_area(other) - overlap_area;
                 if union == 0 {
                     0.0
                 } else {
-                    overlap.area() as f32 / union as f32
+                    overlap_area as f32 / union as f32
                 }
             }
             _ => 0.0,
         }
+    }
+
+    /// The area a rectangle actually covers once its edges saturate.
+    ///
+    /// [`Rect::right`] and [`Rect::bottom`] clamp to `i32::MAX`, so a rectangle
+    /// whose `x + width` passes `i32::MAX` covers fewer pixels than its raw
+    /// [`Rect::area`] reports. A saturated span is at most `u32::MAX` (`2^32 - 1`), so the `u128`
+    /// product cannot overflow.
+    fn effective_area(r: Rect) -> u128 {
+        let width = (i64::from(r.right()) - i64::from(r.x)).max(0) as u64;
+        let height = (i64::from(r.bottom()) - i64::from(r.y)).max(0) as u64;
+        u128::from(width) * u128::from(height)
     }
 }
 
@@ -811,6 +824,58 @@ mod tests {
         let b = Rect::new(5, 5, 10, 10);
         assert!((a.iou(b) - 25.0 / 175.0).abs() < 1e-6);
         assert!((b.iou(a) - a.iou(b)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rect_self_iou_is_one_when_edges_saturate() {
+        // `right()` and `bottom()` clamp to `i32::MAX`, but `area()` stays the
+        // raw `width * height`. IoU must use the covered (saturated) area for
+        // both operands, or a rectangle compared with itself scores below 1.0.
+        for anchor in [-5, 0, 1000, i32::MAX - 10] {
+            let rect = Rect::new(anchor, anchor, u32::MAX, u32::MAX);
+            let score = rect.iou(rect);
+            assert!(
+                (score - 1.0).abs() < 1e-6,
+                "self-IoU at ({anchor}, {anchor}) was {score}"
+            );
+            // A mixed x/y anchor exercises the two saturated edges separately.
+            let mixed = Rect::new(anchor, 0, u32::MAX, u32::MAX);
+            let mixed_score = mixed.iou(mixed);
+            assert!(
+                (mixed_score - 1.0).abs() < 1e-6,
+                "mixed self-IoU at x={anchor} was {mixed_score}"
+            );
+        }
+        // Saturation without a maximal dimension.
+        let rect = Rect::new(-1_000_000, -1_000_000, 3_000_000_000, 3_000_000_000);
+        let score = rect.iou(rect);
+        assert!(
+            (score - 1.0).abs() < 1e-6,
+            "self-IoU with a dimension of 3e9 was {score}"
+        );
+        // An origin at i32::MAX covers no pixels after saturation; self-IoU
+        // is zero, which is consistent with a zero covered area.
+        let zero = Rect::new(i32::MAX, i32::MAX, 10, 10);
+        assert_eq!(zero.iou(zero), 0.0);
+    }
+
+    #[test]
+    fn rect_iou_unchanged_for_ordinary_rectangles() {
+        // Control: where no edge saturates, effective and raw areas agree, so
+        // the score must be exactly what it was before the saturated fix.
+        let a = Rect::new(0, 0, 10, 10);
+        let b = Rect::new(5, 5, 10, 10);
+        let overlap = 25.0;
+        let union = 100.0 + 100.0 - overlap;
+        assert!((a.iou(b) - overlap / union).abs() < 1e-6);
+        assert!((b.iou(a) - a.iou(b)).abs() < 1e-6);
+        assert!((a.iou(a) - 1.0).abs() < 1e-6);
+        assert_eq!(a.iou(Rect::new(20, 20, 5, 5)), 0.0);
+        assert_eq!(
+            a.iou(Rect::new(10, 0, 10, 10)),
+            0.0,
+            "edge-touching rectangles do not overlap"
+        );
     }
 
     #[test]
