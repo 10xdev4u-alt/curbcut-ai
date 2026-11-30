@@ -16,11 +16,8 @@ release builds. This script checks what can be checked from files alone:
 * ``docs/SUPPLY_CHAIN.md`` keeps its four sections and its honest statements,
   including the one that says two independent builds have *not* been shown to
   match;
-* ``SECURITY.md`` does not reintroduce the false security claims (including the
-  old "greps logs, dumps, and crash reports" row) and keeps the present-tense
-  replacements for them;
-* the "Hard guarantees we test" table has exactly five rows and its first row
-  names the actual CI checks, not a vague log-grep claim;
+* ``SECURITY.md`` does not reintroduce the false security claims and keeps the
+  present-tense replacements for them;
 * CI has an ``sbom`` job, so the artifact is actually produced.
 
 Usage::
@@ -48,7 +45,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 REGISTRY_LICENSES = "supply-chain/registry-licenses.json"
 SECURITY_POLICY = "SECURITY.md"
-SECURITY_TABLE_HEADING = "Hard guarantees we test"
 
 REQUIRED_FILES = (
     ("Cargo.toml", "the workspace manifest"),
@@ -77,15 +73,14 @@ SUPPLY_CHAIN_PHRASES = (
 )
 
 # The false claims, in the order they appeared in SECURITY.md. The release
-# claim has two telltales, so it occupies two entries here; the old first row
-# of the tested-guarantees table adds one more.
+# claim has two telltales, so it occupies two entries here. The log-grep claim
+# from the tested-guarantees table is guarded by validate_security_table.py.
 SECURITY_FALSE_PHRASES = (
     "The store and caches are encrypted with keys in the OS keychain",
     "Keychain retrieval; a secret-scanning CI job",
     "reviewed by `cargo deny`",
     "Release builds are reproducible and publish an SBOM and a signed attestation",
     "signature verification is implemented for model files",
-    "greps logs, dumps, and crash reports",
 )
 
 # The present-tense replacements that must survive: nothing at rest is
@@ -122,49 +117,6 @@ SPDX_LICENSES = {
 
 def flatten(text: str) -> str:
     return " ".join(text.lower().split())
-
-
-def security_table_rows(text: str) -> list[str] | None:
-    """Return the data rows under ``## Hard guarantees we test``.
-
-    ``None`` means the table (or its two-column header) is missing. A blank
-    line or any non-table line ends the table, so moving a row into another
-    section cannot leave it counted here.
-    """
-    lines = text.splitlines()
-    start = next(
-        (
-            index
-            for index, line in enumerate(lines)
-            if re.fullmatch(
-                rf"##\s+{re.escape(SECURITY_TABLE_HEADING)}", line.strip(), re.IGNORECASE
-            )
-        ),
-        None,
-    )
-    if start is None:
-        return None
-
-    rows: list[str] = []
-    seen_header = False
-    for line in lines[start + 1 :]:
-        stripped = line.strip()
-        if not stripped.startswith("|"):
-            if seen_header:
-                break
-            continue
-        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
-        if len(cells) != 2:
-            return None
-        if all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells):
-            continue
-        if not seen_header:
-            if cells != ["Guarantee", "How it is enforced"]:
-                return None
-            seen_header = True
-            continue
-        rows.append(stripped)
-    return rows if seen_header else None
 
 
 def load_toml(path: Path) -> dict:
@@ -313,12 +265,10 @@ def validate(root: Path) -> list[str]:
         if phrase not in body:
             errors.append(f"supply-chain document no longer states {phrase!r}")
 
-    # SECURITY.md is part of the supply-chain claim surface. The four claims
-    # below were false in the committed text: at-rest encryption, a shipped
-    # keychain secret-scanning path, cargo deny review, and a signed/reproducible
-    # release. Any reappearance is treated as a regression unless the sentence
-    # is reworded, so these are matched verbatim against the source, not a
-    # flattened copy. The honest counterparts must stay present.
+    # SECURITY.md is part of the supply-chain claim surface. These false claims
+    # (at-rest encryption, a keychain scanner, cargo deny review, a signed
+    # release) must not reappear; match verbatim, not on a flattened copy, and
+    # keep the honest counterparts. The table guard lives in validate_security_table.py.
     security = (root / SECURITY_POLICY).read_text(encoding="utf-8")
     for phrase in SECURITY_FALSE_PHRASES:
         if phrase in security:
@@ -326,32 +276,6 @@ def validate(root: Path) -> list[str]:
     for phrase in SECURITY_HONEST_PHRASES:
         if phrase not in security:
             errors.append(f"{SECURITY_POLICY} no longer states {phrase!r}")
-
-    # The tested-guarantees table must stay finite and accurate. A sixth row
-    # smuggled back in would put an unenforced claim into a table of tested
-    # ones, so count the rows and pin the first row to the checks CI actually
-    # runs rather than to the old prose about grepping crash reports.
-    rows = security_table_rows(security)
-    if rows is None:
-        errors.append(f"{SECURITY_POLICY} has no '{SECURITY_TABLE_HEADING}' table")
-    else:
-        if len(rows) != 5:
-            errors.append(
-                f"{SECURITY_POLICY} '{SECURITY_TABLE_HEADING}' table has "
-                f"{len(rows)} rows, expected exactly 5"
-            )
-        if rows:
-            first_row = flatten(rows[0])
-            for token in (
-                "no_content_logging",
-                "check_no_content_logging.py",
-                "check_panic_silence.py",
-            ):
-                if token not in first_row:
-                    errors.append(
-                        f"{SECURITY_POLICY} tested-guarantees row 1 no longer "
-                        f"names {token!r}"
-                    )
 
     workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     if not re.search(r"^  sbom:\s*$", workflow, re.MULTILINE):
@@ -389,20 +313,6 @@ INSERT_SERDE = (
     '[[package]]\nname = "curbcut-a11y"'
 )
 AT_A11Y = '[[package]]\nname = "curbcut-a11y"'
-
-# Anchors shared by the security-table attacks below. Each source must exist
-# in the committed SECURITY.md; preflight_cases enforces that before any case
-# is applied, so a stale fixture cannot pass vacuously.
-ROW1_ENFORCEMENT = (
-    "CI runs redaction unit tests, a repository canary scan "
-    "(`scripts/check_no_content_logging.py`), and a panic-payload silence check "
-    "(`scripts/check_panic_silence.py`)."
-)
-ROW_MODEL_GUARD = (
-    "| Model guard is tested | Hash vectors and a test-only HMAC release-MAC "
-    "guard run in CI; no production loader or Ed25519 backend is wired "
-    "(docs/MODEL_GUARD.md). |"
-)
 
 CASES: tuple[Case, ...] = (
     {
@@ -708,41 +618,6 @@ CASES: tuple[Case, ...] = (
             )
         ],
         "expect": "still claims 'signature verification is implemented for model files'",
-    },
-    {
-        "label": "security table row 1 log-grep claim restored",
-        "edit": [
-            (
-                SECURITY_POLICY,
-                ROW1_ENFORCEMENT,
-                "A CI test greps logs, dumps, and crash reports for fixture "
-                "strings.",
-            )
-        ],
-        "expect": "still claims 'greps logs, dumps, and crash reports'",
-    },
-    {
-        "label": "security table gains a sixth row",
-        "edit": [
-            (
-                SECURITY_POLICY,
-                ROW_MODEL_GUARD,
-                ROW_MODEL_GUARD
-                + "\n| Keys are not in the repo | no keychain adapter |",
-            )
-        ],
-        "expect": "expected exactly 5",
-    },
-    {
-        "label": "security table row 1 loses the panic-silence check",
-        "edit": [
-            (
-                SECURITY_POLICY,
-                "`scripts/check_panic_silence.py`",
-                "`scripts/panic_payload_probe.rs`",
-            )
-        ],
-        "expect": "row 1 no longer names 'check_panic_silence.py'",
     },
 )
 

@@ -184,6 +184,7 @@ scripts/
   validate_privacy_audit.py Checks the audit-status statement and its cross-references
   validate_telemetry_retention.py Checks the never-stored rule and its summaries
   validate_hashes.py         Checks the hash statement and its cross-references
+  validate_security_table.py Checks the tested-guarantees table stays finite and accurate
   sbom.py                    Generates the SBOM and an unsigned attestation placeholder
   validate_supply_chain.py   Checks release prerequisites and supply-chain claims
   validate_reproducibility.py Checks the two-build record and its honest limit
