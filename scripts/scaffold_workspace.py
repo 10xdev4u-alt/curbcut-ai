@@ -226,6 +226,7 @@ CRATE_STATUS = {
     ),
     "curbcut-cli": (
         "The headless CLI is implemented: status, redacted dump, benchmark,\n"
+        "a permissions audit that lists every capability with its rationale,\n"
         "process-local forget-layouts, forget-simplifications, and forget-inbox\n"
         "deletion commands, the process-local network-status and\n"
         "network-revoke inspect/revoke recipes, panic, vpat, and limitations\n"

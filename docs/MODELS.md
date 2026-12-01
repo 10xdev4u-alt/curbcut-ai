@@ -1,6 +1,6 @@
 # Models
 
-> The model zoo, budgets, quantization, and fallback chain. All models run on-device. Model files are pinned by hash and signed.
+> The model zoo, budgets, quantization, and fallback chain. All models are intended to run on-device; no model is loaded in this repository yet. Model files are pinned by hash when a model is added; a test-only HMAC release-MAC guard verifies the pin, with no production loader and no Ed25519 backend wired (CC-094, [`MODEL_GUARD.md`](MODEL_GUARD.md)).
 
 ---
 
@@ -25,9 +25,11 @@ Sizes are download sizes; quantized in-memory footprints are smaller. The `llm-v
 
 ## 2. Latency budgets
 
-Measured on 1080p capture, active window, warm models.
+These are targets, not measurements. No model is loaded in this repository yet,
+so no run here has produced these numbers. They describe per-stage budgets to
+design against on 1080p capture with the active window.
 
-| Stage | p50 | p95 | Budget |
+| Stage | p50 target | p95 target | Budget |
 | --- | --- | --- | --- |
 | Capture (active window) | 8 ms | 20 ms | 33 ms |
 | Detection (int8) | 45 ms | 90 ms | 120 ms |
@@ -38,7 +40,9 @@ Measured on 1080p capture, active window, warm models.
 | Render (overlay) | 8 ms | 20 ms | 33 ms |
 | Hover-to-speak (end to end) | 120 ms | 250 ms | 400 ms |
 
-Budgets are checked in CI on three reference machines. A regression > 20% fails the build.
+No CI job measures model latency today. The only benchmark job runs
+`scripts/reproduce_benchmark.py`, which measures redaction throughput (a
+deterministic byte count over a fixed synthetic sample), not model inference.
 
 ---
 
@@ -81,8 +85,10 @@ The fallback is announced in the UI ("CurbCut is running in rules-only mode") an
 
 ## 6. Model update policy
 
-- Models are pinned by SHA-256 in `models/manifest.json` and authenticated by a
-  release signature. A model that fails either check is never loaded; see
+- Model files are pinned by SHA-256 when a model is added. A test-only HMAC
+  release-MAC guard verifies the pin in CI, with no production loader and no
+  Ed25519 backend wired (CC-094); the guard rejects a model that fails rather
+  than loading it. No model is loaded in this repository yet; see
   [`MODEL_GUARD.md`](MODEL_GUARD.md).
 - Updates ship with app updates; no silent model swaps.
 - A new model must beat the current one on the benchmark by a margin (≥ 1% mAP / ≥ 0.5% CER) or it does not ship.

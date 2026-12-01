@@ -23,6 +23,7 @@ than panicking in the argument iterator.
 | `forget-inbox-entry` | `removed inbox entries=N`, `remaining inbox entries=M`, scope and reach lines | 0 |
 | `network-status` | `update_check=allowed\|blocked`, `policy=…`, `switch=…`, `scope=process-local RAM only` | 0 |
 | `network-revoke` | `update_check = false`, `scope=process-local RAM only` | 0 |
+| `permissions` | one `capability=… granted=no rationale=…` line per capability, then `granted=none` | 0 |
 | `vpat` | the draft VPAT for our own UI | 0 |
 | `limitations` | the numbered limitations list | 0 |
 | `panic` | a panic message | 101 |
@@ -170,6 +171,25 @@ malformed input exits 2 with a line or field name only. This is a process-local
 inspect/revoke **recipe**, not a shipped user control: it reaches no running
 app and changes no persisted state. F-12, R-09, and #221 stay as recorded in
 [`NETWORK_POLICY.md`](NETWORK_POLICY.md).
+
+## Permission audit
+
+`permissions` prints the capability catalog in a fixed order: one line per
+capability with its stable name, whether it is granted, and why it exists.
+
+```bash
+cargo run -q --bin curbcut-cli -- permissions
+# capability=observe granted=no rationale=read the screen to describe what it shows
+# ...
+# granted=none (headless run; grants are per-session and require a session)
+```
+
+The catalog is `Capability::ALL` in `crates/curbcut-core/src/capability.rs`; the
+rationale for each row is `Capability::rationale`. A headless run has no
+session, so nothing is granted and the summary says so instead of implying a
+grant. The output contains no screen content and no user data, and the command
+does not mint, grant, or revoke a token. See
+[`THREAT_MODEL.md`](THREAT_MODEL.md) §T5.
 
 ## Exit codes
 
