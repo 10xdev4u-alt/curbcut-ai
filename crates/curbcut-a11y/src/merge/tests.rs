@@ -241,22 +241,32 @@ fn a_vision_only_nan_confidence_bounds_every_property() {
     ] {
         assert_eq!(confidence, 0.0, "{name} confidence was {confidence}");
     }
-    // The detector's raw confidence stays on the element, as documented.
+    // The detector's raw figure is passed through to the element unchanged:
+    // `Element::confidence` is not a provenance value, and this change leaves
+    // it alone.
     assert!(merged.element().confidence.is_nan());
 }
 
 #[test]
 fn a_reconciled_rect_bounds_a_nan_confidence() {
     // A 0.4 IoU matches but is below the 0.5 conflict threshold, so the rect
-    // comes from `reconciled`, which must clamp too.
+    // comes from `reconciled`, which must clamp too. `max` drops a single
+    // `NaN`, so the cases cover a finite survivor, an in-range value, and the
+    // all-`NaN` fallback to `0.0`.
     let engine = MergeEngine::default();
-    let mut a = element(1, 0, 0, 100, 100, Role::Button);
-    a.confidence = f32::NAN;
-    let v = VisionDetection::new(Rect::new(0, 0, 40, 100), Role::Button, f32::NAN);
-    let report = engine.merge(app(), &[a], std::slice::from_ref(&v));
-    let merged = &report.elements()[0];
-    assert_eq!(report.conflicts(), 1);
-    assert_eq!(merged.provenance().rect.confidence, 0.0);
+    for (a_confidence, v_confidence, expected) in [
+        (f32::NAN, f32::NAN, 0.0),
+        (f32::NAN, 0.6, 0.6),
+        (1.5, 0.6, 1.0),
+    ] {
+        let mut a = element(1, 0, 0, 100, 100, Role::Button);
+        a.confidence = a_confidence;
+        let v = VisionDetection::new(Rect::new(0, 0, 40, 100), Role::Button, v_confidence);
+        let report = engine.merge(app(), &[a], std::slice::from_ref(&v));
+        let merged = &report.elements()[0];
+        assert_eq!(report.conflicts(), 1);
+        assert_eq!(merged.provenance().rect.confidence, expected);
+    }
 }
 
 #[test]
