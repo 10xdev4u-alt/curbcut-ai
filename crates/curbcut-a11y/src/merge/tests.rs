@@ -457,6 +457,11 @@ fn unmatched_vision_becomes_vision_only() {
     assert_eq!(merged.element().text.as_deref(), Some("Home"));
     assert_eq!(merged.element().app, app());
     assert!(merged.provenance().rect.source.contains(Source::Vision));
+    // The role value is the detection's, so its provenance names vision alone
+    // at the detection's confidence.
+    assert!(merged.provenance().role.source.contains(Source::Vision));
+    assert!(!merged.provenance().role.source.contains(Source::A11y));
+    assert_eq!(merged.provenance().role.confidence, 0.8);
 }
 
 #[test]
