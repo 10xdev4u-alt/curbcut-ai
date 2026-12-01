@@ -665,23 +665,99 @@ fn normalize_number(token: &str) -> String {
 }
 
 /// Extracts negation words and phrases in text order.
+///
+/// A phrase is matched as a sequence of whole words separated only by
+/// whitespace, and consumes them, so `no one` is one negation and does not also
+/// count its `no`. Matching whole words keeps `no` in `no ones` and in
+/// `no one's` as a single negation. Punctuation between the words does not make
+/// a phrase: `no. one` and `no, one` keep the bare `no`, while `no\tone` and
+/// `no  one` are the phrase.
 pub fn extract_negations(text: &str) -> Vec<String> {
     let normalized = normalize_apostrophes(text);
     let lower = normalized.to_lowercase();
+    let spans = word_spans(&lower);
+    let tokens: Vec<&str> = spans
+        .iter()
+        .map(|(start, end)| &lower[*start..*end])
+        .collect();
     let mut found = Vec::new();
-    for word in words(&lower) {
-        if NEGATIONS.contains(&word) {
-            found.push((*word).to_string());
+    let mut index = 0;
+    while index < tokens.len() {
+        let mut phrase: Option<&str> = None;
+        for entry in NEGATIONS {
+            if entry.contains(' ')
+                && phrase_matches_at(&lower, &spans, &tokens, index, entry)
+                && phrase.is_none_or(|best| word_count(entry) > word_count(best))
+            {
+                phrase = Some(entry);
+            }
+        }
+        if let Some(phrase) = phrase {
+            found.push(phrase.to_string());
+            index += word_count(phrase);
+            continue;
+        }
+        let token = tokens[index];
+        if NEGATIONS.contains(&token) {
+            found.push(token.to_string());
+        }
+        index += 1;
+    }
+    found
+}
+
+/// The number of words in a phrase.
+fn word_count(phrase: &str) -> usize {
+    phrase.split(' ').count()
+}
+
+/// The byte ranges of the words in `text`, matching [`words`].
+fn word_spans(text: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut start: Option<usize> = None;
+    for (at, ch) in text.char_indices() {
+        if is_word_char(ch) {
+            start.get_or_insert(at);
+        } else if let Some(begin) = start.take() {
+            spans.push((begin, at));
         }
     }
-    for phrase in NEGATIONS {
-        if phrase.contains(' ') {
-            for _ in 0..lower.matches(phrase).count() {
-                found.push((*phrase).to_string());
+    if let Some(begin) = start {
+        spans.push((begin, text.len()));
+    }
+    spans
+}
+
+/// Whether `ch` is part of a word token, matching [`words`].
+fn is_word_char(ch: char) -> bool {
+    ch.is_alphanumeric() || ch == '\''
+}
+
+/// Whether `phrase` occupies the tokens starting at `index`, with only
+/// whitespace between its words.
+fn phrase_matches_at(
+    lower: &str,
+    spans: &[(usize, usize)],
+    tokens: &[&str],
+    index: usize,
+    phrase: &str,
+) -> bool {
+    let parts: Vec<&str> = phrase.split(' ').collect();
+    if index + parts.len() > tokens.len() {
+        return false;
+    }
+    for (offset, part) in parts.iter().enumerate() {
+        if tokens[index + offset] != *part {
+            return false;
+        }
+        if offset > 0 {
+            let gap = &lower[spans[index + offset - 1].1..spans[index + offset].0];
+            if gap.is_empty() || !gap.chars().all(char::is_whitespace) {
+                return false;
             }
         }
     }
-    found
+    true
 }
 
 /// Replaces a typographic apostrophe with the ASCII apostrophe, but only when
@@ -745,7 +821,7 @@ pub fn extract_comparatives(text: &str) -> Vec<String> {
 
 /// Splits a text into alphanumeric words, keeping apostrophes.
 fn words(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| !c.is_alphanumeric() && c != '\'')
+    text.split(|c: char| !is_word_char(c))
         .filter(|word| !word.is_empty())
 }
 
