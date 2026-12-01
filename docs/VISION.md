@@ -34,8 +34,9 @@ Rules:
   stays skipped.
 - A moving frame within `coalesce` of the last analyzed frame is coalesced, so a
   burst produces one analysis.
-- Threshold is clamped to `0.0..=1.0`; the default is `0.08`. The default
-  coalescing window is 500 ms.
+- Threshold is clamped to `0.0..=1.0`; a `NaN` threshold falls back to the
+  default `0.08`, because a `NaN` would make every motion comparison false and
+  defeat the static branch. The default coalescing window is 500 ms.
 
 The scheduler reads `FrameMeta::captured_at`, never the wall clock, so a run is
 reproducible. `decisions_are_deterministic` pins that.

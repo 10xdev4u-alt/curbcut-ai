@@ -82,11 +82,12 @@ impl Default for Scheduler {
 impl Scheduler {
     /// A scheduler with an explicit threshold and coalescing window.
     ///
-    /// `threshold` is clamped to `0.0..=1.0`. A zero threshold analyzes every
+    /// `threshold` is clamped to `0.0..=1.0`, and `NaN` falls back to
+    /// [`DEFAULT_MOTION_THRESHOLD`]. A zero threshold analyzes every
     /// unprotected frame, subject to coalescing.
     pub fn new(threshold: f32, coalesce: Duration) -> Self {
         Self {
-            threshold: threshold.clamp(0.0, 1.0),
+            threshold: clamp_threshold(threshold),
             coalesce,
             previous: None,
             last_analyzed_at: None,
@@ -95,13 +96,17 @@ impl Scheduler {
     }
 
     /// The motion threshold.
+    ///
+    /// Always in `0.0..=1.0`; the constructor and setter map `NaN` to
+    /// [`DEFAULT_MOTION_THRESHOLD`].
     pub fn threshold(&self) -> f32 {
         self.threshold
     }
 
-    /// Sets the motion threshold, clamped to `0.0..=1.0`.
+    /// Sets the motion threshold, clamped to `0.0..=1.0`. `NaN` falls back to
+    /// [`DEFAULT_MOTION_THRESHOLD`].
     pub fn set_threshold(&mut self, threshold: f32) {
-        self.threshold = threshold.clamp(0.0, 1.0);
+        self.threshold = clamp_threshold(threshold);
     }
 
     /// The coalescing window.
@@ -160,6 +165,20 @@ impl Scheduler {
         self.last_analyzed_at = Some(now);
         self.stats.analyzed += 1;
         None
+    }
+}
+
+/// Clamps a motion threshold into `0.0..=1.0`, mapping `NaN` to the default.
+///
+/// `f32::clamp` passes `NaN` through because both comparisons are false, and a
+/// `NaN` threshold makes `motion < threshold` false for every frame, so the
+/// static branch is never taken and a still screen is analyzed once per
+/// coalescing window.
+fn clamp_threshold(threshold: f32) -> f32 {
+    if threshold.is_nan() {
+        DEFAULT_MOTION_THRESHOLD
+    } else {
+        threshold.clamp(0.0, 1.0)
     }
 }
 
@@ -297,6 +316,50 @@ mod tests {
         assert_eq!(scheduler.threshold(), 1.0);
         let scheduler = Scheduler::new(-1.0, DEFAULT_COALESCE);
         assert_eq!(scheduler.threshold(), 0.0);
+        assert_eq!(
+            Scheduler::new(f32::INFINITY, DEFAULT_COALESCE).threshold(),
+            1.0
+        );
+        assert_eq!(
+            Scheduler::new(f32::NEG_INFINITY, DEFAULT_COALESCE).threshold(),
+            0.0
+        );
+        assert_eq!(Scheduler::new(0.5, DEFAULT_COALESCE).threshold(), 0.5);
+
+        // `f32::clamp` passes `NaN`, so the constructor and the setter both
+        // replace it with the default rather than an arbitrary bound.
+        let mut scheduler = Scheduler::new(f32::NAN, DEFAULT_COALESCE);
+        assert_eq!(scheduler.threshold(), DEFAULT_MOTION_THRESHOLD);
+        scheduler.set_threshold(f32::NAN);
+        assert_eq!(scheduler.threshold(), DEFAULT_MOTION_THRESHOLD);
+        scheduler.set_threshold(f32::INFINITY);
+        assert_eq!(scheduler.threshold(), 1.0);
+        scheduler.set_threshold(-0.5);
+        assert_eq!(scheduler.threshold(), 0.0);
+    }
+
+    #[test]
+    fn a_nan_threshold_still_skips_a_static_screen() {
+        // With a raw `NaN` threshold the `motion < threshold` test is false for
+        // every frame, so the static branch is never taken and a still screen
+        // is analyzed once per coalescing window.
+        let mut scheduler = Scheduler::new(f32::NAN, DEFAULT_COALESCE);
+        let pixels = solid(7);
+        let mut analyzed = Vec::new();
+        for index in 0..6u64 {
+            let at = index * 500;
+            if scheduler.should_analyze(&frame(index + 1, at, &pixels)) {
+                analyzed.push(at);
+            }
+        }
+        assert_eq!(
+            analyzed,
+            vec![0],
+            "a static screen was analyzed {analyzed:?}"
+        );
+        let stats = scheduler.stats();
+        assert_eq!(stats.analyzed, 1);
+        assert_eq!(stats.r#static, 5);
     }
 
     #[test]
