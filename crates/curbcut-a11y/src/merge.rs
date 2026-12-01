@@ -20,6 +20,7 @@
 
 use std::cmp::Ordering;
 use std::collections::hash_map::DefaultHasher;
+use std::collections::BTreeSet;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
@@ -32,7 +33,11 @@ pub const DEFAULT_MIN_IOU: f32 = 0.3;
 /// The IoU at or above which two rects are treated as agreeing.
 pub const DEFAULT_RECT_CONFLICT_IOU: f32 = 0.5;
 
-/// The first id handed to a vision-only element.
+/// Where the search for a vision-only id starts.
+///
+/// A vision-only element takes the first free id at or after this value, so a
+/// start that overlaps the a11y tree or sits at the top of the id space still
+/// yields a unique id.
 pub const DEFAULT_VISION_ID_START: u64 = 1_000_000_000;
 
 /// A vision detection to merge into the graph.
@@ -123,7 +128,7 @@ impl MergeConfig {
         self.rect_conflict_iou
     }
 
-    /// The first id handed to a vision-only element.
+    /// The first id considered for a vision-only element.
     pub fn vision_id_start(&self) -> u64 {
         self.vision_id_start
     }
@@ -137,6 +142,22 @@ impl Default for MergeConfig {
             DEFAULT_VISION_ID_START,
         )
     }
+}
+
+/// The next free id at or after `start`, wrapping at the top of the id space.
+///
+/// A blind `start + index` collides as soon as the start overlaps the a11y tree,
+/// and `saturating_add` maps every detection at the top of the id space onto one
+/// id. The set holds every id already in the graph, so the search skips them and
+/// still hands ids out in input order. It always terminates: the set holds at
+/// most the a11y elements and the detections, far fewer than the `2^64` values
+/// an id can take.
+fn allocate_vision_id(start: u64, used: &mut BTreeSet<u64>) -> ElementId {
+    let mut id = start;
+    while !used.insert(id) {
+        id = id.wrapping_add(1);
+    }
+    ElementId(id)
 }
 
 /// How two roles relate.
@@ -513,13 +534,17 @@ impl MergeEngine {
             }
         }
 
+        // Vision-only ids must not collide with an a11y id or with each other:
+        // the graph is keyed by id and the core validator rejects a duplicate.
+        let mut used_ids: BTreeSet<u64> = a11y.iter().map(|element| element.id.get()).collect();
         let mut vision_only = 0_usize;
         for (index, detection) in vision.iter().enumerate() {
             if matched_vision[index] {
                 continue;
             }
             vision_only += 1;
-            elements.push(self.vision_only_element(&app, detection, index));
+            let id = allocate_vision_id(self.config.vision_id_start, &mut used_ids);
+            elements.push(self.vision_only_element(&app, detection, id));
         }
 
         MergeReport {
@@ -691,9 +716,8 @@ impl MergeEngine {
         &self,
         app: &AppId,
         detection: &VisionDetection,
-        index: usize,
+        id: ElementId,
     ) -> MergedElement {
-        let id = ElementId(self.config.vision_id_start.saturating_add(index as u64));
         let mut source = SourceSet::EMPTY;
         source.insert(Source::Vision);
 
