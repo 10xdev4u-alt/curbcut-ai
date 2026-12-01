@@ -78,7 +78,9 @@ Counter semantics:
   duration; one replaced or truncated by the horizon is not counted in
   `completed`.
 - `replaced` counts requests dropped because a newer request took the holder.
-- A request the horizon truncates is neither completed nor interrupted.
+- A request the horizon truncates is neither completed nor interrupted. A
+  request that finishes on the horizon's last tick is not truncated: it sounded
+  every tick it needed, so it counts as completed on that tick.
 - A zero-duration request completes on the tick it is taken, with no tick of
   sound.
 - `spoken_ticks` and `ducked_ticks` follow `level()`, so a `duck(0.0)` request

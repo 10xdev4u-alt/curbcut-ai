@@ -451,15 +451,6 @@ pub fn simulate(
         };
         coexist.observe(reader);
 
-        // An utterance that has played its whole duration completes.
-        if let Some(holder) = playing {
-            if holder.remaining == 0 {
-                playing = None;
-                coexist.end();
-                report.completed += 1;
-            }
-        }
-
         // A request that comes due takes the single holder. Whatever was
         // queued or in flight is dropped, and the replacement is counted.
         if next_request < requests.len() && requests[next_request].at <= tick {
@@ -499,12 +490,21 @@ pub fn simulate(
             if reader.is_speaking() {
                 report.overlaps += 1;
             }
-            playing = Some(Holder {
-                remaining: holder.remaining.saturating_sub(1),
-                started: true,
-                hold_counted: holder.hold_counted,
-                cut_counted: holder.cut_counted,
-            });
+            let remaining = holder.remaining.saturating_sub(1);
+            if remaining == 0 {
+                // The last tick sounded. The request ran to the end of its
+                // duration, whether or not the horizon ends on this tick too.
+                playing = None;
+                coexist.end();
+                report.completed += 1;
+            } else {
+                playing = Some(Holder {
+                    remaining,
+                    started: true,
+                    hold_counted: holder.hold_counted,
+                    cut_counted: holder.cut_counted,
+                });
+            }
             continue;
         }
 
@@ -534,12 +534,18 @@ pub fn simulate(
             continue;
         }
         record_audible(&mut report, decision.level);
-        playing = Some(Holder {
-            remaining: holder.remaining - 1,
-            started: true,
-            hold_counted: holder.hold_counted,
-            cut_counted: holder.cut_counted,
-        });
+        let remaining = holder.remaining - 1;
+        if remaining == 0 {
+            coexist.end();
+            report.completed += 1;
+        } else {
+            playing = Some(Holder {
+                remaining,
+                started: true,
+                hold_counted: holder.hold_counted,
+                cut_counted: holder.cut_counted,
+            });
+        }
     }
 
     report

@@ -370,3 +370,143 @@ fn a_zero_duck_level_is_not_counted_as_audible() {
     assert_eq!(report.spoken_ticks, 0);
     assert_eq!(report.ducked_ticks, 0);
 }
+
+#[test]
+fn an_utterance_that_fills_the_horizon_completes() {
+    // The horizon is the observation window, not a cut. A request whose last
+    // tick is the horizon's last tick sounded every tick it needed, so it ran
+    // to the end. A zero-tick horizon reserves no tick to process, so it is
+    // paired with a horizon of one.
+    for duration in 0..=3 {
+        let horizon = duration.max(1);
+        let report = simulate(
+            Ducking::Pause,
+            false,
+            &[],
+            &[UtteranceRequest::new(0, duration)],
+            horizon,
+        );
+        assert_eq!(report.started, 1, "duration {duration}");
+        assert_eq!(
+            report.completed, 1,
+            "duration {duration} ended with the horizon"
+        );
+        assert_eq!(report.spoken_ticks, duration, "duration {duration}");
+    }
+
+    // The larger shape from the issue: ten ticks of speech in a ten-tick
+    // horizon.
+    let report = simulate(
+        Ducking::Pause,
+        false,
+        &[],
+        &[UtteranceRequest::new(0, 10)],
+        10,
+    );
+    assert_eq!(report.completed, 1);
+    assert_eq!(report.spoken_ticks, 10);
+}
+
+#[test]
+fn an_utterance_the_horizon_cuts_is_not_completed() {
+    for duration in 2..=4 {
+        let report = simulate(
+            Ducking::Pause,
+            false,
+            &[],
+            &[UtteranceRequest::new(0, duration)],
+            duration - 1,
+        );
+        assert_eq!(report.started, 1, "duration {duration}");
+        assert_eq!(report.completed, 0, "duration {duration} was cut");
+        assert_eq!(report.spoken_ticks, duration - 1);
+    }
+}
+
+#[test]
+fn a_cut_utterance_that_resumes_on_the_last_tick_completes_once() {
+    // The first two ticks sound, the announcement cuts the third, and the one
+    // remaining tick plays after the reader goes quiet on the horizon's last
+    // tick. The request finishes and is interrupted, both exactly once.
+    let report = simulate(
+        Ducking::Pause,
+        true,
+        &[Announcement::new(3, 5)],
+        &[UtteranceRequest::new(0, 4)],
+        8,
+    );
+    assert_eq!(report.requests, 1);
+    assert_eq!(report.started, 1);
+    assert_eq!(report.interrupted, 1);
+    assert_eq!(report.completed, 1);
+    assert_eq!(report.spoken_ticks, 4);
+    assert_eq!(report.overlaps, 0);
+    assert!(report.completed <= report.started && report.started <= report.requests);
+
+    // The same counters hold over a small table of schedules, including the
+    // shapes where a request is replaced, held, or never taken.
+    type Shape<'a> = (
+        Ducking,
+        bool,
+        &'a [Announcement],
+        &'a [UtteranceRequest],
+        u64,
+    );
+    let shapes: [Shape; 6] = [
+        (
+            Ducking::Pause,
+            false,
+            &[],
+            &[UtteranceRequest::new(0, 4)],
+            4,
+        ),
+        (
+            Ducking::Pause,
+            false,
+            &[],
+            &[UtteranceRequest::new(0, 10), UtteranceRequest::new(1, 1)],
+            20,
+        ),
+        (
+            Ducking::Pause,
+            true,
+            &[Announcement::new(0, 5)],
+            &[UtteranceRequest::new(0, 3)],
+            8,
+        ),
+        (
+            Ducking::Pause,
+            true,
+            &[Announcement::new(0, 100)],
+            &[UtteranceRequest::new(0, 2)],
+            5,
+        ),
+        (
+            Ducking::duck(0.0),
+            true,
+            &[],
+            &[UtteranceRequest::new(0, 10)],
+            20,
+        ),
+        (
+            Ducking::Duck { level: 0.5 },
+            true,
+            &[Announcement::new(2, 4)],
+            &[UtteranceRequest::new(0, 2), UtteranceRequest::new(2, 2)],
+            10,
+        ),
+    ];
+    for (policy, reader_running, announcements, requests, horizon) in shapes {
+        let report = simulate(policy, reader_running, announcements, requests, horizon);
+        assert!(report.completed <= report.started, "{policy} completed");
+        assert!(report.started <= report.requests, "{policy} started");
+        assert!(report.interrupted <= report.started, "{policy} interrupted");
+        assert!(report.replaced <= report.requests, "{policy} replaced");
+        assert!(report.spoken_ticks <= report.ticks, "{policy} spoken");
+        assert!(
+            report.ducked_ticks <= report.spoken_ticks,
+            "{policy} ducked"
+        );
+        assert_eq!(report.overlaps, 0, "{policy} overlapped");
+    }
+}
