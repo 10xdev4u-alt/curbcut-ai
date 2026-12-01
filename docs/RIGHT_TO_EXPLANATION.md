@@ -52,8 +52,10 @@ header and the entries, excluding the footer that quotes the grade — and
 "readable at a grade-6 level" is therefore a measured outcome: the report says
 its own grade in the footer, and a test asserts it against the text.
 
-The body it measures is the body the export prints, including the time clause,
-so the number cannot describe a prettier text than the reader receives.
+The body it measures is the body `to_plain_text` prints, including the time
+clause, so the number cannot describe a prettier text than the plain-text reader
+receives. `to_markdown` reuses that plain-text grade rather than measuring its
+own markup.
 
 ## Time is relative
 
@@ -65,8 +67,14 @@ for. A time later than the report's own timestamp reads `after this report`
 rather than underflowing to a huge age, and a log-only entry still says
 `time not recorded`.
 
+The export footer keeps one absolute value, `Report generated at: N ms
+(machine timestamp)`, so the relative statements have an anchor for support; it
+is labelled as a machine value rather than presented as prose.
+
 `ReportEntry::explanation` keeps the raw `changed_at_ms` because it is the
-entry-level, log-safe renderer; the report itself uses
+entry-level renderer, not because it is log-safe: it prints the original through
+`OriginalValue::render`, which shows a setting value. `OriginalValue::describe`
+is the log-safe renderer. The report itself uses
 `ReportEntry::explanation_at(generated_at_ms)`.
 
 ## Redaction

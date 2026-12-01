@@ -981,7 +981,9 @@ Implemented in `crates/curbcut-adapt/src/report.rs`. See
   `missing_rationale`, so `is_explained` is a checkable claim.
 - `grade_level` runs Flesch-Kincaid over the report body (header and entries,
   excluding the footer that quotes the grade) and `is_readable_at` compares it
-  with a target, so "readable at a grade-6 level" is measured.
+  with a target, so "readable at a grade-6 level" is measured. The body includes
+  the time clause, and an entry's time is stated relative to the report
+  (`12 minutes before this report`) rather than as a raw epoch value.
 - The export is redacted of other apps' content: content-derived originals are
   rendered as a length and an identity hash, a setting value is shown because it
   is user-chosen, and an action id is a fixed action name.

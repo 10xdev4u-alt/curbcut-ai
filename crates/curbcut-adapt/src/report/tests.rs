@@ -468,13 +468,21 @@ fn a_report_states_when_relative_to_itself() {
     const DAY: u64 = 24 * HOUR;
 
     let generated = 10 * DAY;
-    let cases: [(&str, u64, &str); 10] = [
+    // Rows sit on both sides of every unit boundary, so widening a bucket
+    // (which would print `0 minutes`) or shifting one by 1 ms fails here.
+    let cases: [(&str, u64, &str); 14] = [
         ("dim", generated, "at the time of this report"),
         ("dim", generated - 400, "under a second before this report"),
+        ("dim", generated - SECOND, "1 second before this report"),
         (
             "dim",
             generated - 2 * SECOND,
             "2 seconds before this report",
+        ),
+        (
+            "dim",
+            generated - MINUTE + 1,
+            "59 seconds before this report",
         ),
         ("dim", generated - MINUTE, "1 minute before this report"),
         (
@@ -482,8 +490,10 @@ fn a_report_states_when_relative_to_itself() {
             generated - 12 * MINUTE,
             "12 minutes before this report",
         ),
+        ("dim", generated - HOUR + 1, "59 minutes before this report"),
         ("dim", generated - HOUR, "1 hour before this report"),
         ("dim", generated - 5 * HOUR, "5 hours before this report"),
+        ("dim", generated - DAY + 1, "23 hours before this report"),
         ("dim", generated - DAY, "1 day before this report"),
         ("dim", generated + 90 * SECOND, "1 minute after this report"),
         ("dim", generated - 3 * DAY, "3 days before this report"),
@@ -535,7 +545,7 @@ fn the_absolute_explanation_keeps_the_raw_time() {
         Some(1_234),
         None,
     );
-    // The entry-level renderer is unchanged and still log-safe.
+    // The entry-level renderer is unchanged.
     assert!(entry.explanation().contains("When: 1234 ms."));
     assert!(entry.explanation_at(2_000).contains("When: under a second"));
 }
@@ -561,6 +571,11 @@ fn the_export_prints_no_raw_timestamp_per_entry() {
         assert!(
             !text.contains("When: 1700000000000 ms"),
             "a raw epoch value reached the export: {text}"
+        );
+        // The one absolute time left is the report's own, and it says so.
+        assert!(
+            text.contains("1700000600000 ms (machine timestamp)"),
+            "the footer timestamp is not labelled as a machine value: {text}"
         );
     }
 }

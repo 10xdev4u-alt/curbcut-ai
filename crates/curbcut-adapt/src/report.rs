@@ -133,8 +133,10 @@ impl ReportEntry {
     /// `generated_at_ms`.
     ///
     /// The time reads relative to the report, for example `12 minutes before
-    /// this report`, so the export carries no unreadable epoch value. A log-only
-    /// entry still says `time not recorded`.
+    /// this report`, so no entry prints an unreadable epoch value. A log-only
+    /// entry still says `time not recorded`. The export footer keeps one
+    /// machine timestamp, labelled as such, so the relative statements have an
+    /// absolute anchor.
     pub fn explanation_at(&self, generated_at_ms: u64) -> String {
         self.explain(self.when_relative(generated_at_ms))
     }
@@ -411,7 +413,7 @@ impl Report {
     pub fn to_plain_text(&self) -> String {
         let mut text = self.body_text();
         text.push_str(&format!(
-            "\nActions listed: {}\nReading level: {}\nReport generated at: {} ms\n",
+            "\nActions listed: {}\nReading level: {}\nReport generated at: {} ms (machine timestamp)\n",
             self.entries.len(),
             self.grade_label(),
             self.generated_at_ms,
@@ -434,7 +436,7 @@ impl Report {
             ));
         }
         text.push_str(&format!(
-            "\n**Actions listed:** {}\n\n**Reading level:** {}\n\n**Report generated at:** {} ms\n",
+            "\n**Actions listed:** {}\n\n**Reading level:** {}\n\n**Report generated at:** {} ms (machine timestamp)\n",
             self.entries.len(),
             self.grade_label(),
             self.generated_at_ms,
