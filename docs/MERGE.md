@@ -22,17 +22,19 @@ vision detections into one screen graph. `CC-030`.
    sides: role names, rectangles, or a content length and hash. No raw content
    is stored.
 4. **Every property has provenance.** `ProvenanceMap` records which pipelines
-   produced the rect, role, label, text, and state of a merged element, and each
+   supplied the rect, role, label, text, and state of a merged element, and each
    property's confidence is the confidence of the pipeline that supplied that
    property, clamped to `0.0..=1.0` — a vision-sourced text does not inherit
-   the a11y element's confidence. The element's own `confidence` is still the
-   higher of the two, because the element exists in both pipelines.
+   the a11y element's confidence. For a matched pair the role is the a11y
+   role, so the role provenance names only a11y; a role disagreement is a
+   conflict, not a second source for the value. The element's own `confidence`
+   is still the higher of the two, because the element exists in both
+   pipelines.
 5. **Ids are unique.** A vision-only id is allocated from the ids the graph
    already holds, so it cannot duplicate an a11y id or another vision-only id.
    The k-th unmatched detection takes the k-th free id at or after the start,
    so input order is preserved. The core validator rejects a graph with a
    duplicate id.
->>>>>>> 15b81d5 (fix: allocate vision-only ids from the ids already in the graph (#281))
 
 ## Matching
 
@@ -57,7 +59,7 @@ For an accepted pair:
 | Property | Rule | Conflict |
 | --- | --- | --- |
 | `rect` | a11y rect when IoU ≥ `rect_conflict_iou` (0.5), else the union | when IoU < 0.5 |
-| `role` | the a11y role | when both roles are known and differ |
+| `role` | the a11y role; provenance names only a11y | when both roles are known and differ |
 | `label` | the a11y label, if any | never |
 | `text` | the a11y text when it has a visible character, else the vision text; blank is absent | when both have visible text and differ |
 | `state` | the a11y state | never |

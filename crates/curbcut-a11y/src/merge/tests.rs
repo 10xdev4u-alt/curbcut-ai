@@ -132,8 +132,48 @@ fn a11y_wins_the_role_and_the_disagreement_is_flagged() {
     assert_eq!(conflict.property(), MergeProperty::Role);
     assert_eq!(conflict.a11y(), &ConflictValue::role(&Role::Button));
     assert_eq!(conflict.vision(), &ConflictValue::role(&Role::Link));
-    assert!(merged.provenance().role.source.contains(Source::Vision));
+    // The value is the a11y role, so its provenance names a11y alone. The
+    // disagreement lives in the conflict list.
+    assert!(merged.provenance().role.source.contains(Source::A11y));
+    assert!(!merged.provenance().role.source.contains(Source::Vision));
     assert_eq!(conflict.describe(), "role: a11y=button, vision=link");
+}
+
+#[test]
+fn a_role_conflict_keeps_the_a11y_role_and_its_confidence() {
+    let engine = MergeEngine::default();
+    let mut a = element(1, 0, 0, 100, 100, Role::Button);
+    a.confidence = 0.4;
+    let v = VisionDetection::new(Rect::new(0, 0, 100, 100), Role::Link, 0.9);
+
+    let report = engine.merge(app(), &[a], &[v]);
+    let merged = &report.elements()[0];
+
+    assert_eq!(merged.element().role, Role::Button);
+    assert_eq!(report.conflicts(), 1);
+    // The kept value is a11y's, so its provenance carries a11y's 0.4, not the
+    // detector's higher 0.9, and not the element's own max of 0.9.
+    assert_eq!(merged.provenance().role.confidence, 0.4);
+    assert!(merged.provenance().role.source.contains(Source::A11y));
+    assert!(!merged.provenance().role.source.contains(Source::Vision));
+    assert_eq!(merged.element().confidence, 0.9);
+}
+
+#[test]
+fn a_role_conflict_bounds_the_role_confidence() {
+    // `Provenance` documents `0.0..=1.0`, so the role property clamps an
+    // out-of-range element confidence. The element's own confidence is not a
+    // provenance value and keeps the higher of the two pipelines' figures.
+    let engine = MergeEngine::default();
+    for (raw, expected) in [(2.5_f32, 1.0_f32), (-1.0, 0.0)] {
+        let mut a = element(1, 0, 0, 100, 100, Role::Button);
+        a.confidence = raw;
+        let v = VisionDetection::new(Rect::new(0, 0, 100, 100), Role::Link, 0.2);
+        let report = engine.merge(app(), &[a], &[v]);
+        let merged = &report.elements()[0];
+        assert_eq!(merged.provenance().role.confidence, expected);
+        assert_eq!(report.conflicts(), 1);
+    }
 }
 
 #[test]
@@ -417,6 +457,11 @@ fn unmatched_vision_becomes_vision_only() {
     assert_eq!(merged.element().text.as_deref(), Some("Home"));
     assert_eq!(merged.element().app, app());
     assert!(merged.provenance().rect.source.contains(Source::Vision));
+    // The role value is the detection's, so its provenance names vision alone
+    // at the detection's confidence.
+    assert!(merged.provenance().role.source.contains(Source::Vision));
+    assert!(!merged.provenance().role.source.contains(Source::A11y));
+    assert_eq!(merged.provenance().role.confidence, 0.8);
 }
 
 #[test]
