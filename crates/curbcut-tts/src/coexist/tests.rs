@@ -370,3 +370,55 @@ fn a_zero_duck_level_is_not_counted_as_audible() {
     assert_eq!(report.spoken_ticks, 0);
     assert_eq!(report.ducked_ticks, 0);
 }
+
+#[test]
+fn an_utterance_that_fills_the_horizon_completes() {
+    // The horizon is the observation window, not a cut. A request whose last
+    // tick is the horizon's last tick sounded every tick it needed, so it ran
+    // to the end. A zero-tick horizon reserves no tick to process, so it is
+    // paired with a horizon of one.
+    for duration in 0..=3 {
+        let horizon = duration.max(1);
+        let report = simulate(
+            Ducking::Pause,
+            false,
+            &[],
+            &[UtteranceRequest::new(0, duration)],
+            horizon,
+        );
+        assert_eq!(report.started, 1, "duration {duration}");
+        assert_eq!(
+            report.completed, 1,
+            "duration {duration} ended with the horizon"
+        );
+        assert_eq!(report.spoken_ticks, duration, "duration {duration}");
+    }
+
+    // The larger shape from the issue: ten ticks of speech in a ten-tick
+    // horizon.
+    let report = simulate(
+        Ducking::Pause,
+        false,
+        &[],
+        &[UtteranceRequest::new(0, 10)],
+        10,
+    );
+    assert_eq!(report.completed, 1);
+    assert_eq!(report.spoken_ticks, 10);
+}
+
+#[test]
+fn an_utterance_the_horizon_cuts_is_not_completed() {
+    for duration in 2..=4 {
+        let report = simulate(
+            Ducking::Pause,
+            false,
+            &[],
+            &[UtteranceRequest::new(0, duration)],
+            duration - 1,
+        );
+        assert_eq!(report.started, 1, "duration {duration}");
+        assert_eq!(report.completed, 0, "duration {duration} was cut");
+        assert_eq!(report.spoken_ticks, duration - 1);
+    }
+}
