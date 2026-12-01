@@ -721,6 +721,9 @@ Rendering rules:
 
 - Never cover the focused control without a visible way to dismiss.
 - Click-through by default; our controls are hit-testable and stop propagation.
+- Hit-testing is owned by `crates/curbcut-render/src/hit.rs`: `target_at`
+  returns the last painted target that contains a delivered point. See
+  [`docs/HIT_TESTING.md`](HIT_TESTING.md).
 - All text is real text (selectable, searchable, a11y-exposed), never baked into images.
 - Animations capped at 150 ms and disabled under reduced motion.
 - Colors and fonts come from the profile; the overlay never inherits the app's colors (they may be the problem).
