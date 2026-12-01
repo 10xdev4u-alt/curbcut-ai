@@ -48,9 +48,9 @@ fn the_documented_example_parses() {
 #[test]
 fn a_deeply_dotted_table_header_is_an_error_not_a_crash() {
     // A header path becomes one nested table per segment, and a table tree is
-    // dropped recursively. A 40 KB document used to build a tree deep enough
-    // that dropping it aborted the process, so the public entry point must
-    // report an ordinary config error instead.
+    // dropped recursively. This 10 KB document used to build a tree deep
+    // enough that dropping it aborted the process, so the public entry point
+    // must report an ordinary config error instead.
     let mut src = String::from("[");
     for i in 0..5_000 {
         if i > 0 {

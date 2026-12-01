@@ -121,11 +121,13 @@ struct Parser<'a> {
     depth: usize,
 }
 
-/// Maximum nesting the parser accepts.
+/// Maximum nesting one form may reach.
 ///
-/// This bounds both an array or inline-table depth and the number of segments
-/// in a table header path, because a header path becomes one nested table per
-/// segment. A document deeper than this is rejected rather than parsed.
+/// An array or an inline table may nest this deep, and a table header path may
+/// name this many segments, because a path becomes one nested table per
+/// segment. The three forms are bounded separately: a header at the limit
+/// followed by an array at the limit is accepted. One form deeper than this is
+/// rejected rather than parsed.
 pub const MAX_NESTING: usize = 32;
 
 impl<'a> Parser<'a> {

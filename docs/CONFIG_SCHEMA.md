@@ -119,11 +119,13 @@ accessibility strings are never part of a config document and are never echoed.
 
 Unknown root keys and unknown profile settings are errors, so a typo cannot
 silently disable a setting. A table header path may name at most 32 segments, and arrays and inline
-tables may nest at most 32 deep; a deeper document is rejected with
-`nesting too deep` rather than overflowing the parser's stack. A header path
-needs the same bound as the other two forms, because each segment becomes one
-nested table and a table tree is dropped recursively: without it, a long path
-aborts the process when the parsed tree is freed.
+tables may each nest at most 32 deep. The three forms are bounded separately, so
+a header at the limit followed by an array at the limit still parses. A form
+that exceeds its bound is rejected with `nesting too deep` rather than
+overflowing the parser's stack. A header path needs the same bound as the other
+two forms, because each segment becomes one nested table and a table tree is
+dropped recursively: without it, a long path aborts the process when the parsed
+tree is freed.
 
 ## Hot reload
 
