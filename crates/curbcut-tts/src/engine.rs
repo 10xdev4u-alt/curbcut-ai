@@ -296,6 +296,25 @@ impl ScriptEngine {
     }
 }
 
+/// The fallback duration for `words` at `rate`, in milliseconds.
+///
+/// The base is 120 ms plus 40 ms per word at the default 1.0 rate, so the
+/// default-rate duration is unchanged. A slower rate stretches it and a faster
+/// rate shortens it: 0.5 doubles the base, 2.0 halves it. The rate is converted
+/// to milli-rate fixed point, and the division rounds to the nearest
+/// millisecond. Every step saturates, so an absurd word count clamps instead of
+/// overflowing.
+fn fallback_duration_ms(words: u64, rate: f32) -> u64 {
+    const MILLI: u64 = 1_000;
+    // `Utterance::with_rate` clamps to 0.5..=2.0, but a non-finite value can
+    // still reach `rate()`. Normalise it here; the clamp below keeps the
+    // divisor in 500..=2000 for every other value, so it can never be zero.
+    let rate = if rate.is_finite() { rate } else { 1.0 };
+    let base = 120_u64.saturating_add(words.saturating_mul(40));
+    let rate_milli = ((rate * MILLI as f32).round() as u64).clamp(500, 2_000);
+    base.saturating_mul(MILLI).saturating_add(rate_milli / 2) / rate_milli
+}
+
 impl TtsEngine for ScriptEngine {
     fn name(&self) -> &'static str {
         "script"
@@ -322,7 +341,7 @@ impl TtsEngine for ScriptEngine {
             return Err(SpeechError::Empty);
         }
         let words = utterance.text.split_whitespace().count() as u64;
-        let duration_ms = 120_u64.saturating_add(words.saturating_mul(40));
+        let duration_ms = fallback_duration_ms(words, utterance.rate());
         Ok(SpeechAudio::new(
             22_050,
             duration_ms,

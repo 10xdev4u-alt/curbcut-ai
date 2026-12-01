@@ -5,6 +5,10 @@
 //! pointer lead and a jitter dead zone. Both are disabled under reduced motion.
 //! See [`../../../docs/FOCUS.md`](../../../docs/FOCUS.md).
 //!
+//! Hit-testing is implemented: [`hit::target_at`] returns the last painted
+//! target that contains a delivered point. See
+//! [`../../../docs/HIT_TESTING.md`](../../../docs/HIT_TESTING.md).
+//!
 //! The rest of the crate is added incrementally; see
 //! [`../../../backlog/EPICS.md`](../../../backlog/EPICS.md).
 
@@ -23,6 +27,9 @@ pub mod focus;
 pub mod animation;
 
 pub mod targets;
+
+/// Which target owns a delivered point.
+pub mod hit;
 
 #[cfg(test)]
 mod tests {

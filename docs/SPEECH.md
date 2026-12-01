@@ -35,8 +35,10 @@ The inbound microphone path is planned and separate; see
 
 `ScriptEngine` is implemented here. It is always available, starts in 5 ms,
 uses no network, and returns a `SpeechAudio` handle — a sample rate, a duration,
-and a content hash, never samples. `SpeechAudio` is redacted by construction, so
-it can be logged safely.
+and a content hash, never samples. The duration is 120 ms plus 40 ms per word at
+the default 1.0 rate, divided by the utterance rate and rounded; the rate is
+clamped to `0.5..=2.0`, so 0.5x doubles the duration and 2.0x halves it.
+`SpeechAudio` is redacted by construction, so it can be logged safely.
 
 ## Fallback chain
 
