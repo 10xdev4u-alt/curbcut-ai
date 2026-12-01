@@ -163,6 +163,160 @@ fn disagreeing_rects_are_unioned_and_flagged() {
 }
 
 #[test]
+fn text_provenance_carries_the_confidence_of_the_pipeline_that_produced_it() {
+    let engine = MergeEngine::default();
+    // The a11y element has no text, so the text below is the detector's.
+    let a = element(1, 0, 0, 100, 50, Role::StaticText);
+    let v = detection(0, 0, 100, 50, Role::StaticText).with_text("Recognized words");
+
+    let report = engine.merge(app(), &[a], &[v]);
+    let merged = &report.elements()[0];
+    let text = merged.provenance().text;
+
+    assert!(text.source.contains(Source::Vision));
+    assert_eq!(
+        text.confidence, 0.8,
+        "the text came from vision, so its provenance must carry the vision confidence, not the a11y element's 1.0"
+    );
+}
+
+#[test]
+fn a_blank_a11y_text_is_silence_so_vision_supplies_the_text() {
+    let engine = MergeEngine::default();
+    // An adapter commonly reports `Some("")` for a node with no accessible
+    // name. That is silence, not text: the detector's words are all there is.
+    for blank in ["", " ", "   ", "\n\t "] {
+        let mut a = element(1, 0, 0, 100, 50, Role::StaticText);
+        a.text = Some(blank.to_string());
+        let v = detection(0, 0, 100, 50, Role::StaticText).with_text("Recognized words");
+
+        let report = engine.merge(app(), &[a], &[v]);
+        let merged = &report.elements()[0];
+        assert_eq!(
+            merged.element().text.as_deref(),
+            Some("Recognized words"),
+            "{blank:?} is silence, so the vision text must survive"
+        );
+        assert!(merged.provenance().text.source.contains(Source::Vision));
+        assert!(!merged.provenance().text.source.contains(Source::A11y));
+        assert_eq!(merged.provenance().text.confidence, 0.8);
+        assert_eq!(
+            report.conflicts(),
+            0,
+            "a blank a11y string and a vision string do not disagree"
+        );
+    }
+}
+
+#[test]
+fn a11y_text_keeps_the_a11y_confidence_even_when_vision_agrees() {
+    let engine = MergeEngine::default();
+    let mut a = element(1, 0, 0, 100, 50, Role::StaticText);
+    a.text = Some("Save".to_string());
+    a.confidence = 0.6;
+    let v = detection(0, 0, 100, 50, Role::StaticText).with_text("Save");
+
+    let report = engine.merge(app(), &[a], &[v]);
+    let merged = &report.elements()[0];
+    let text = merged.provenance().text;
+
+    assert!(text.source.contains(Source::A11y));
+    assert_eq!(
+        text.confidence, 0.6,
+        "the a11y pipeline produced the text, so it carries the a11y confidence"
+    );
+    assert_eq!(
+        merged.element().confidence,
+        0.8,
+        "the element confidence is still the higher of the two"
+    );
+}
+
+#[test]
+fn a_blank_detection_is_silence() {
+    let engine = MergeEngine::default();
+
+    // Both sides blank: no text, no conflict.
+    let mut a = element(1, 0, 0, 10, 10, Role::StaticText);
+    a.text = Some("  ".to_string());
+    let v = detection(0, 0, 10, 10, Role::StaticText).with_text("\n");
+    let report = engine.merge(app(), &[a], &[v]);
+    let merged = &report.elements()[0];
+    assert_eq!(merged.element().text.as_deref(), None);
+    assert!(merged.provenance().text.source.is_empty());
+    assert_eq!(report.conflicts(), 0);
+
+    // A blank detection yields to a11y text that has content.
+    let mut a = element(1, 0, 0, 10, 10, Role::StaticText);
+    a.text = Some("Save".to_string());
+    let v = detection(0, 0, 10, 10, Role::StaticText).with_text("   ");
+    let report = engine.merge(app(), &[a], &[v]);
+    let merged = &report.elements()[0];
+    assert_eq!(merged.element().text.as_deref(), Some("Save"));
+    assert!(merged.provenance().text.source.contains(Source::A11y));
+    assert_eq!(report.conflicts(), 0);
+}
+
+#[test]
+fn an_invisible_format_mark_is_not_text() {
+    let engine = MergeEngine::default();
+
+    // An adapter can report a zero-width or formatting mark for a node whose
+    // text renders as nothing. That is silence, so the detector's words survive.
+    for blank in ["\u{200b}", "\u{00ad}", "\u{feff}", "\u{2060}", "\u{200d}"] {
+        let mut a = element(1, 0, 0, 100, 50, Role::StaticText);
+        a.text = Some(blank.to_string());
+        let v = detection(0, 0, 100, 50, Role::StaticText).with_text("Recognized words");
+
+        let report = engine.merge(app(), &[a], &[v]);
+        let merged = &report.elements()[0];
+        assert_eq!(
+            merged.element().text.as_deref(),
+            Some("Recognized words"),
+            "{blank:?} renders as nothing"
+        );
+        assert!(merged.provenance().text.source.contains(Source::Vision));
+        assert_eq!(merged.provenance().text.confidence, 0.8);
+        assert_eq!(report.conflicts(), 0);
+    }
+}
+
+#[test]
+fn a_soft_hyphen_inside_a_word_is_still_text() {
+    let engine = MergeEngine::default();
+    let mut a = element(1, 0, 0, 100, 50, Role::StaticText);
+    a.text = Some("co\u{00ad}operate".to_string());
+    let v = detection(0, 0, 100, 50, Role::StaticText).with_text("co\u{00ad}operate");
+
+    let report = engine.merge(app(), &[a], &[v]);
+    let merged = &report.elements()[0];
+    assert_eq!(merged.element().text.as_deref(), Some("co\u{00ad}operate"));
+    assert!(merged.provenance().text.source.contains(Source::A11y));
+    assert_eq!(report.conflicts(), 0);
+}
+
+#[test]
+fn a_single_source_blank_text_is_absent() {
+    let engine = MergeEngine::default();
+
+    // A vision-only element drops a blank detection instead of carrying a
+    // string of spaces into the graph.
+    let v = detection(0, 0, 10, 10, Role::StaticText).with_text("  ");
+    let report = engine.merge(app(), &[], std::slice::from_ref(&v));
+    let merged = &report.elements()[0];
+    assert_eq!(merged.element().text.as_deref(), None);
+    assert!(merged.provenance().text.source.is_empty());
+
+    // The same rule for an a11y-only element.
+    let mut a = element(1, 0, 0, 10, 10, Role::StaticText);
+    a.text = Some("\u{200b}".to_string());
+    let report = engine.merge(app(), &[a], &[]);
+    let merged = &report.elements()[0];
+    assert_eq!(merged.element().text.as_deref(), None);
+    assert!(merged.provenance().text.source.is_empty());
+}
+
+#[test]
 fn disagreeing_text_is_flagged_without_the_content() {
     let engine = MergeEngine::default();
     let mut a = element(1, 0, 0, 100, 50, Role::StaticText);
