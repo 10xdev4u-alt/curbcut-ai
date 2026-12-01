@@ -20,6 +20,7 @@
 //!   candidate only when [`MeaningDecision::Preserved`]; otherwise it returns
 //!   the original.
 
+use std::borrow::Cow;
 use std::fmt;
 
 /// Why a candidate was rejected.
@@ -665,7 +666,8 @@ fn normalize_number(token: &str) -> String {
 
 /// Extracts negation words and phrases in text order.
 pub fn extract_negations(text: &str) -> Vec<String> {
-    let lower = text.to_lowercase();
+    let normalized = normalize_apostrophes(text);
+    let lower = normalized.to_lowercase();
     let mut found = Vec::new();
     for word in words(&lower) {
         if NEGATIONS.contains(&word) {
@@ -680,6 +682,53 @@ pub fn extract_negations(text: &str) -> Vec<String> {
         }
     }
     found
+}
+
+/// Replaces a typographic apostrophe with the ASCII apostrophe, but only when
+/// it sits between two letters or digits.
+///
+/// macOS, iOS, Word, and OCR emit `U+2019` in contractions. [`words`] treats
+/// anything but ASCII `'` as a separator, so without this `can’t` would split
+/// into `can` and `t` and the negation would be missed.
+///
+/// The same characters also open and close a quotation, and a quotation mark is
+/// a separator, so folding every occurrence would glue a quoted word into one
+/// token: `‘no’` would become `'no'` and the negation would be lost. Folding
+/// only between two alphanumerics keeps the contraction and leaves the quote
+/// behaving exactly as an ASCII `'` quote does.
+///
+/// The input is borrowed when nothing folds, so ordinary text costs one scan
+/// and no allocation.
+fn normalize_apostrophes(text: &str) -> Cow<'_, str> {
+    let mut previous: Option<char> = None;
+    let mut folded: Option<String> = None;
+    for (at, ch) in text.char_indices() {
+        let next = text[at + ch.len_utf8()..].chars().next();
+        let fold = is_typographic_apostrophe(ch)
+            && previous.is_some_and(char::is_alphanumeric)
+            && next.is_some_and(char::is_alphanumeric);
+        match (&mut folded, fold) {
+            (Some(buffer), true) => buffer.push('\''),
+            (Some(buffer), false) => buffer.push(ch),
+            (None, true) => {
+                let mut buffer = String::with_capacity(text.len());
+                buffer.push_str(&text[..at]);
+                buffer.push('\'');
+                folded = Some(buffer);
+            }
+            (None, false) => {}
+        }
+        previous = Some(ch);
+    }
+    match folded {
+        Some(buffer) => Cow::Owned(buffer),
+        None => Cow::Borrowed(text),
+    }
+}
+
+/// Whether `ch` is a typographic apostrophe that may stand for ASCII `'`.
+fn is_typographic_apostrophe(ch: char) -> bool {
+    matches!(ch, '\u{2019}' | '\u{2018}' | '\u{02BC}')
 }
 
 /// Extracts comparative and superlative words in text order.

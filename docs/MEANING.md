@@ -50,6 +50,12 @@ Both are matched case-insensitively on word boundaries, so `not` matches
 "do not" but not "note", and `more` does not match "moreover". A phrase such as
 `no one` matches as a phrase.
 
+A typographic apostrophe (`U+2019`, `U+2018`, `U+02BC`) is read as `'` when it
+sits between two letters or digits, so `can’t` is the same negation as `can't`.
+The same characters are also single quotation marks, and a quotation mark is a
+separator, so `‘no’` still yields `no` rather than the glued token `'no'` —
+curly text behaves exactly as the ASCII spelling does.
+
 ## API
 
 - `MeaningChecker::{new, check, report, recall, rewrite}`.

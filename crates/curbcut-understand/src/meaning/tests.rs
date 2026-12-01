@@ -121,6 +121,159 @@ fn negations_are_extracted_on_word_boundaries() {
 }
 
 #[test]
+fn curly_apostrophe_negations_are_extracted() {
+    assert_eq!(
+        extract_negations("We can\u{2019}t refund."),
+        vec!["can't".to_string()]
+    );
+    assert_eq!(
+        extract_negations("We can\u{2018}t refund."),
+        vec!["can't".to_string()]
+    );
+    assert_eq!(
+        extract_negations("We can\u{02BC}t refund."),
+        vec!["can't".to_string()]
+    );
+}
+
+#[test]
+fn a_dropped_curly_apostrophe_negation_is_rejected() {
+    let checker = MeaningChecker::new();
+    let original = "We can\u{2019}t refund this item.";
+    let simplified = "We can refund this item.";
+
+    let report = checker.report(original, simplified).expect("a report");
+    assert_eq!(report.missing().negations, 1);
+    assert_eq!(report.describe(), "missing 1 negation");
+    assert!(checker.check(original, simplified).is_rejected());
+    assert_eq!(
+        checker.rewrite(original, simplified),
+        MeaningSimplification::Original(original.to_string())
+    );
+}
+
+#[test]
+fn every_contraction_negation_rejects_its_flip() {
+    let checker = MeaningChecker::new();
+    let cases = [
+        ("We don\u{2019}t accept returns.", "We accept returns."),
+        ("It won\u{2019}t be charged.", "It will be charged."),
+        (
+            "The item isn\u{2019}t refundable.",
+            "The item is refundable.",
+        ),
+    ];
+    for (original, simplified) in cases {
+        let report = checker
+            .report(original, simplified)
+            .unwrap_or_else(|| panic!("{original} should have been rejected"));
+        assert_eq!(report.missing().negations, 1, "{original}");
+        assert_eq!(
+            report.reasons(),
+            vec![RejectionReason::MissingNegation],
+            "{original}"
+        );
+    }
+}
+
+#[test]
+fn a_curly_apostrophe_rewrite_that_keeps_the_negation_is_preserved() {
+    let checker = MeaningChecker::new();
+    assert!(checker
+        .check(
+            "We can\u{2019}t refund this item.",
+            "We can\u{2019}t return this item."
+        )
+        .is_preserved());
+    assert!(checker
+        .check("We can't refund this item.", "We can't return this item.")
+        .is_preserved());
+    assert!(checker
+        .check("A plain sentence.", "A short sentence.")
+        .is_preserved());
+}
+
+#[test]
+fn a_quoted_negation_keeps_working_inside_curly_quotes() {
+    // `‘no’` and `‘not’` are quotations, not contractions: folding the quote
+    // marks would glue the word into `'no'` and lose the negation.
+    for text in [
+        "She answered \u{2018}no\u{2019} immediately.",
+        "She answered \u{2018}not\u{2019} immediately.",
+        "She answered \u{2018}never\u{2019} immediately.",
+    ] {
+        let found = extract_negations(text);
+        assert_eq!(found.len(), 1, "{text:?} lost its quoted negation");
+    }
+
+    let checker = MeaningChecker::new();
+    let original = "She answered \u{2018}no\u{2019} immediately.";
+    assert!(checker
+        .check(original, "She answered immediately.")
+        .is_rejected());
+}
+
+#[test]
+fn a_contraction_inside_curly_quotes_is_extracted() {
+    // A quoted contraction has both kinds of mark: the outer quotes are
+    // separators and the inner apostrophe is a contraction.
+    assert_eq!(
+        extract_negations("She said \u{2018}we can\u{2019}t refund it.\u{2019}"),
+        vec!["can't".to_string()]
+    );
+    assert_eq!(
+        extract_negations("He said \u{2018}don\u{2019}t go.\u{2019}"),
+        vec!["don't".to_string()]
+    );
+}
+
+#[test]
+fn normalizing_borrows_text_that_needs_no_folding() {
+    // Ordinary text and a quotation with no contraction must not allocate.
+    for text in [
+        "",
+        "We can't refund this item.",
+        "She said \u{2018}no\u{2019} and left.",
+        "The price is higher than last year.",
+    ] {
+        assert!(
+            matches!(normalize_apostrophes(text), std::borrow::Cow::Borrowed(_)),
+            "{text:?} was copied"
+        );
+    }
+    for text in ["We can\u{2019}t refund.", "O\u{2019}Brien"] {
+        assert!(
+            matches!(normalize_apostrophes(text), std::borrow::Cow::Owned(_)),
+            "{text:?} was not folded"
+        );
+    }
+}
+
+#[test]
+fn straight_and_curly_apostrophes_give_the_same_result() {
+    assert_eq!(
+        extract_negations("We can't refund."),
+        extract_negations("We can\u{2019}t refund.")
+    );
+
+    let checker = MeaningChecker::new();
+    assert_eq!(
+        checker.check("We can't refund this item.", "We can refund this item."),
+        checker.check(
+            "We can\u{2019}t refund this item.",
+            "We can refund this item."
+        )
+    );
+    assert_eq!(
+        checker.check("We can't refund this item.", "We can't return this item."),
+        checker.check(
+            "We can\u{2019}t refund this item.",
+            "We can\u{2019}t return this item."
+        )
+    );
+}
+
+#[test]
 fn comparatives_are_extracted_on_word_boundaries() {
     assert_eq!(
         extract_comparatives("The price is higher than last year."),
