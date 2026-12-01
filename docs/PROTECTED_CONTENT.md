@@ -54,7 +54,7 @@ oversized sample stride or frame requirement. `black_fraction` and
 `is_black_frame` both clamp at their own boundary, so an unclamped configuration
 neither wraps the sampling offset nor compares against an unreachable threshold:
 a raw `black_fraction` of zero does not call every frame black, and a raw value
-above one or `NaN` does not hide a black one.
+above one or `NaN` does not hide a fully black one.
 
 A buffer shorter than one pixel is not a frame. `black_fraction` scores it 0.0,
 and `CapturePolicy::observe` refuses it as a `BlackFrame` rather than clearing

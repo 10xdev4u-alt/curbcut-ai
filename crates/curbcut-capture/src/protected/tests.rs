@@ -319,11 +319,23 @@ fn the_document_describes_the_fallback() {
 #[test]
 fn an_unusable_black_fraction_cannot_call_a_white_frame_black() {
     let data = frame(&[(255, 255, 255); 64]);
-    // Each of these is replaced by the default when the config is clamped. If
-    // the raw value were used instead, the first two would call this frame
-    // black, because every measured fraction is at or above zero and negative
-    // values compare the same way.
-    for raw in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+    // Zero and every negative value clamp to the default. Used raw, each one
+    // called this frame black, because every measured fraction is at or above
+    // zero and a negative threshold is reached just as easily.
+    for raw in [0.0, -0.5, -1.0, f32::NEG_INFINITY] {
+        let cfg = ProtectionConfig {
+            black_fraction: raw,
+            ..config()
+        };
+        assert!(
+            !is_black_frame(&data, &cfg),
+            "black_fraction {raw} called a white frame black"
+        );
+    }
+    // NaN and positive infinity are already false on the base code, so these
+    // two pass either way. They are here to pin that the clamp does not turn a
+    // non-ordering comparison into a black verdict.
+    for raw in [f32::NAN, f32::INFINITY] {
         let cfg = ProtectionConfig {
             black_fraction: raw,
             ..config()
@@ -350,6 +362,34 @@ fn an_unusable_black_fraction_cannot_hide_a_black_frame() {
             "black_fraction {raw} hid a black frame"
         );
     }
+}
+
+#[test]
+fn a_frame_exactly_at_the_default_threshold_is_black() {
+    // 98 black pixels out of 100 measure 0.98, the default threshold. The
+    // comparison is inclusive, so the frame is black at exact equality.
+    let mut data = frame(&[(255, 255, 255); 100]);
+    for pixel in data.chunks_mut(4).take(98) {
+        pixel[0] = 0;
+        pixel[1] = 0;
+        pixel[2] = 0;
+    }
+    let cfg = ProtectionConfig {
+        black_fraction: DEFAULT_BLACK_FRACTION,
+        ..config()
+    };
+    assert_eq!(black_fraction(&data, &cfg), DEFAULT_BLACK_FRACTION);
+    assert!(is_black_frame(&data, &cfg));
+
+    // One more white pixel drops the frame below the threshold.
+    let mut below = data.clone();
+    for pixel in below.chunks_mut(4).skip(97).take(1) {
+        pixel[0] = 255;
+        pixel[1] = 255;
+        pixel[2] = 255;
+    }
+    assert!(black_fraction(&below, &cfg) < DEFAULT_BLACK_FRACTION);
+    assert!(!is_black_frame(&below, &cfg));
 }
 
 #[test]
