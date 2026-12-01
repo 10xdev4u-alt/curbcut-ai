@@ -28,7 +28,10 @@ max_scroll_jump)`. The defaults are:
 | `scroll_compensation` | `true` | Estimate and apply a scroll delta before matching. |
 | `max_scroll_jump` | `400.0` | Largest accepted scroll delta, in pixels. |
 
-`min_similarity` and `max_scroll_jump` are clamped on write.
+`min_similarity` is clamped to `0.0..=1.0` and `max_scroll_jump` to at least
+`0.0`, both on write. A `NaN` `min_similarity` falls back to `0.3`, because a
+`NaN` threshold would make every match comparison false and give each
+observation a new id; a `NaN` `max_scroll_jump` becomes `0.0`.
 
 ## Match score
 
@@ -78,6 +81,8 @@ observation is assigned the next id from a counter that starts at 1.
 
 - `label_hash(label) -> u64` — a stable, non-cryptographic identity hash of a
   label. See [`docs/HASHES.md`](HASHES.md).
+- `DEFAULT_MIN_SIMILARITY` — the default smallest match score, `0.3`, and the
+  value a `NaN` `min_similarity` falls back to.
 - `Observation::{new, rect, label_hash, confidence, aligned_by}`.
 - `similarity(a, b) -> f32`.
 - `TrackedElement::{new, stable_id, rect, label_hash, last_frame, confidence,
