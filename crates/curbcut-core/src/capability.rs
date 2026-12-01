@@ -12,47 +12,80 @@ use std::sync::Arc;
 use crate::error::{CurbCutError, Result};
 use crate::id::SessionId;
 
-/// A capability the user can grant for a session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Capability {
-    /// Observe the screen.
-    Observe,
-    /// Offer assistance without acting.
-    Assist,
-    /// Perform actions in other applications.
-    Act,
-    /// Read frame buffers.
-    ReadFrames,
-    /// Inject input events.
-    InjectInput,
-    /// Draw the overlay.
-    DrawOverlay,
-    /// Read the accessibility tree.
-    ReadA11yTree,
-    /// Write accessibility values.
-    WriteA11y,
-    /// Read the local store.
-    ReadStore,
-    /// Use the network.
-    ManageNetwork,
+/// Declares [`Capability`] and its catalog from one list.
+///
+/// `ALL`, `as_str`, and `rationale` are generated from the same invocation, so a
+/// variant cannot be added to the enum without appearing in the catalog. The
+/// count is explicit so the array length is checked by the compiler.
+macro_rules! capabilities {
+    (
+        $count:literal;
+        $(
+            $(#[$meta:meta])*
+            $variant:ident => $name:literal, $rationale:literal
+        ),+ $(,)?
+    ) => {
+        /// A capability the user can grant for a session.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub enum Capability {
+            $(
+                $(#[$meta])*
+                $variant,
+            )+
+        }
+
+        impl Capability {
+            /// Every capability, in the order the audit command prints them.
+            pub const ALL: [Capability; $count] = [
+                $(Self::$variant,)+
+            ];
+
+            /// The stable string form used in config and logs.
+            pub fn as_str(&self) -> &'static str {
+                match self {
+                    $(Self::$variant => $name,)+
+                }
+            }
+
+            /// One sentence: what this capability lets the product touch, and
+            /// why the capability exists. The audit command prints this
+            /// verbatim.
+            pub fn rationale(&self) -> &'static str {
+                match self {
+                    $(Self::$variant => $rationale,)+
+                }
+            }
+        }
+    };
 }
 
-impl Capability {
-    /// The stable string form used in config and logs.
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Observe => "observe",
-            Self::Assist => "assist",
-            Self::Act => "act",
-            Self::ReadFrames => "read_frames",
-            Self::InjectInput => "inject_input",
-            Self::DrawOverlay => "draw_overlay",
-            Self::ReadA11yTree => "read_a11y_tree",
-            Self::WriteA11y => "write_a11y",
-            Self::ReadStore => "read_store",
-            Self::ManageNetwork => "manage_network",
-        }
-    }
+capabilities! {
+    10;
+    /// Observe the screen.
+    Observe => "observe", "read the screen to describe what it shows",
+    /// Offer assistance without acting.
+    Assist => "assist", "offer suggestions on the screen without acting on them",
+    /// Perform actions in other applications.
+    Act => "act",
+        "perform actions in other applications after an explicit user request in that session",
+    /// Read frame buffers.
+    ReadFrames => "read_frames", "capture frame buffers while the overlay is active",
+    /// Inject input events.
+    InjectInput => "inject_input",
+        "send input events to another application as part of a granted action",
+    /// Draw the overlay.
+    DrawOverlay => "draw_overlay", "draw the overlay above other windows to show suggestions",
+    /// Read the accessibility tree.
+    ReadA11yTree => "read_a11y_tree",
+        "read the accessibility tree to locate elements without reading pixels",
+    /// Write accessibility values.
+    WriteA11y => "write_a11y",
+        "write accessibility values after an explicit user request in that session",
+    /// Read the local store.
+    ReadStore => "read_store", "read the local layouts and preferences the user already saved",
+    /// Manage the network.
+    ManageNetwork => "manage_network",
+        "reach the network only for an opt-in feature such as an update check",
 }
 
 impl fmt::Display for Capability {
@@ -260,5 +293,68 @@ mod tests {
         let dbg = format!("{token:?}");
         assert!(dbg.contains("observe"));
         assert!(!dbg.contains("SECRET"));
+    }
+
+    /// The expected position of each variant, written as an exhaustive match.
+    ///
+    /// There is no wildcard arm, so a new variant must be given a position here.
+    /// `ALL` is generated from the same list as the enum, and the test pins the
+    /// length, so a catalog change cannot pass silently.
+    fn catalog_position(capability: Capability) -> usize {
+        match capability {
+            Capability::Observe => 0,
+            Capability::Assist => 1,
+            Capability::Act => 2,
+            Capability::ReadFrames => 3,
+            Capability::InjectInput => 4,
+            Capability::DrawOverlay => 5,
+            Capability::ReadA11yTree => 6,
+            Capability::WriteA11y => 7,
+            Capability::ReadStore => 8,
+            Capability::ManageNetwork => 9,
+        }
+    }
+
+    #[test]
+    fn all_lists_every_variant_exactly_once() {
+        // Pinned by hand: a new variant must also change this number, which
+        // forces the developer to confirm the catalog is complete.
+        assert_eq!(Capability::ALL.len(), 10);
+        let mut seen = BTreeSet::new();
+        for (position, capability) in Capability::ALL.iter().enumerate() {
+            assert_eq!(
+                catalog_position(*capability),
+                position,
+                "{} is out of catalog order or missing from ALL",
+                capability
+            );
+            assert!(
+                seen.insert(capability.as_str()),
+                "{} appears twice in ALL",
+                capability
+            );
+        }
+        assert_eq!(
+            seen.len(),
+            Capability::ALL.len(),
+            "ALL must hold every variant exactly once: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn every_rationale_is_a_non_empty_ascii_sentence() {
+        for capability in Capability::ALL {
+            let rationale = capability.rationale();
+            assert!(!rationale.is_empty(), "{capability} has no rationale");
+            assert!(rationale.is_ascii(), "{capability} rationale is not ASCII");
+            assert!(
+                rationale.chars().any(|ch| ch.is_ascii_alphabetic()),
+                "{capability} rationale is not a sentence"
+            );
+            assert!(
+                !rationale.contains('\n'),
+                "{capability} rationale spans lines"
+            );
+        }
     }
 }

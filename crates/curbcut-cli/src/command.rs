@@ -50,6 +50,8 @@ pub enum Command {
     NetworkStatus,
     /// Print a content-free revoke recipe for a config document on stdin.
     NetworkRevoke,
+    /// Print the capability catalog and why each capability exists.
+    Permissions,
     /// Draft VPAT, generated from the mapping data.
     Vpat,
     /// The published limitations, generated from the mapping data.
@@ -86,6 +88,7 @@ impl Command {
             "forget-inbox-entry" => Ok(Self::ForgetInboxEntry),
             "network-status" => Ok(Self::NetworkStatus),
             "network-revoke" => Ok(Self::NetworkRevoke),
+            "permissions" => Ok(Self::Permissions),
             "vpat" => Ok(Self::Vpat),
             "limitations" => Ok(Self::Limitations),
             "panic" => Ok(Self::Panic),
@@ -141,6 +144,10 @@ impl Command {
             Self::ForgetInboxEntry => crate::forget::forget_inbox_entry(input, out, err),
             Self::NetworkStatus => crate::network::network_status(input, out, err),
             Self::NetworkRevoke => crate::network::network_revoke(input, out, err),
+            Self::Permissions => {
+                let _ = write!(out, "{}", crate::permissions::render());
+                EXIT_OK
+            }
             Self::Vpat => {
                 let _ = write!(out, "{}", vpat::draft_vpat());
                 EXIT_OK
@@ -174,8 +181,8 @@ pub fn usage() -> &'static str {
 
 commands (forget-*/network-*: stdin; process-local RAM only):
   status
-  dump redacted dump
-  bench benchmark
+  dump redacted
+  bench
   forget-layouts clear
   forget-layouts-app clear one
   forget-simplifications clear
@@ -183,6 +190,7 @@ commands (forget-*/network-*: stdin; process-local RAM only):
   forget-inbox-entry remove one
   network-status inspect
   network-revoke print recipe
+  permissions audit
   vpat draft VPAT
   limitations
   panic
@@ -383,6 +391,35 @@ mod tests {
     #[test]
     fn help_stays_under_the_byte_ceiling() {
         assert!(usage().len() < 450, "help was {} bytes", usage().len());
+    }
+
+    #[test]
+    fn permissions_parses_dispatches_and_appears_in_help() {
+        assert_eq!(
+            Command::parse(&["permissions".to_string()]),
+            Ok(Command::Permissions)
+        );
+        assert!(usage().contains("permissions"), "{}", usage());
+        let (code, out, err) = outputs(&["permissions"]);
+        assert_eq!(code, EXIT_OK, "{err}");
+        assert!(err.is_empty(), "{err}");
+        assert!(out.contains("granted=none"), "{out}");
+        assert_eq!(
+            out.lines()
+                .filter(|line| line.starts_with("capability="))
+                .count(),
+            curbcut_core::capability::Capability::ALL.len(),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn permissions_rejects_extra_arguments_as_a_usage_error() {
+        let (code, out, err) = outputs(&["permissions", "extra"]);
+        assert_eq!(code, EXIT_USAGE);
+        assert!(out.is_empty(), "{out}");
+        assert!(err.contains("permissions takes no arguments"), "{err}");
+        assert!(err.contains("usage: curbcut-cli"), "{err}");
     }
 
     #[test]
