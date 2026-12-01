@@ -621,14 +621,11 @@ impl MergeEngine {
             ));
         }
 
-        let mut role_provenance_source = SourceSet::EMPTY;
-        role_provenance_source.insert(Source::A11y);
         let role = a.role.clone();
         if a.role != v.role
             && !matches!(a.role, Role::Unknown(_))
             && !matches!(v.role, Role::Unknown(_))
         {
-            role_provenance_source.insert(Source::Vision);
             conflicts.push(MergeConflict::new(
                 MergeProperty::Role,
                 ConflictValue::role(&a.role),
@@ -699,10 +696,10 @@ impl MergeEngine {
             element,
             ProvenanceMap {
                 rect: rect_provenance,
-                role: Provenance {
-                    source: role_provenance_source,
-                    confidence: a.confidence,
-                },
+                // The role value is the a11y role, so the provenance names only
+                // a11y and carries a11y's confidence. A role disagreement is a
+                // conflict, not a second source for the value.
+                role: Provenance::new(Source::A11y, a.confidence),
                 label: label_provenance,
                 text: text_provenance,
                 state: state_provenance,
