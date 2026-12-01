@@ -219,6 +219,10 @@ jobs:
         run: python3 scripts/validate_model_claims.py --self-test
       - name: Check the model latency and signing claims
         run: python3 scripts/validate_model_claims.py
+      - name: Self-test the README-status validator
+        run: python3 scripts/validate_readme_status.py --self-test
+      - name: Check the README status and crate count
+        run: python3 scripts/validate_readme_status.py
 
   privacy-audit:
     runs-on: ubuntu-latest

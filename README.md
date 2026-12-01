@@ -22,9 +22,11 @@ It is not a screen reader. It is not a browser extension. It is a **curb cut**: 
 
 ## Status
 
-**Planning / pre-alpha.** This repository currently contains the research, architecture, engineering plan, governance files, and a **124-issue / 124-PR / 329-commit** backlog with 246 review threads. No product code has shipped yet.
+**Pre-alpha.** The workspace is 14 std-only Rust crates; most implement the pure parts of the product: capture-model types, redaction, accessibility-tree mapping, planning and adaptation rules, rendering contracts, and a headless CLI, with unit and integration tests. The documents cover research, architecture, the engineering plan, and governance.
 
-See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the plan and [`backlog/`](backlog/) for the full backlog.
+Not built yet: the Tauri desktop shell, real screen-capture and accessibility adapters, persisted or encrypted storage, wired network features, and model training or inference. The only socket path is the default-denied update check, which no shipped binary uses (see [`docs/NETWORK_POLICY.md`](docs/NETWORK_POLICY.md)). The CLI runs without a desktop shell or platform adapters.
+
+Backlog counts — issues, pull requests, commits, review threads — are generated from the source data in [`backlog/METRICS.md`](backlog/METRICS.md). See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the plan.
 
 ---
 
@@ -161,14 +163,14 @@ docs/
 supply-chain/
   registry-licenses.json   Recorded licenses for dependencies outside the workspace
 backlog/
-  data_issues.py           Source data: 15 epics, 124 issues
-  data_prs.py              Source data: 124 PRs (derived from issues)
-  data_commits.py          Source data: 329 commits (root + PR commits)
+  data_issues.py           Source data: epics and issues
+  data_prs.py              Source data: pull requests (derived from issues)
+  data_commits.py          Source data: root and PR commits
   EPICS.md                 Epics and definitions of done
-  ISSUES.md                124 issues with acceptance criteria
-  PRS.md                   124 PR specs with review threads
-  COMMITS.md               329-commit sequence
-  METRICS.md               Backlog statistics
+  ISSUES.md                Issues with acceptance criteria
+  PRS.md                   PR specs with review threads
+  COMMITS.md               Commit sequence
+  METRICS.md               Backlog statistics generated from the source data
   INCIDENTS.md             Incident register: date, severity, status, link
 scripts/
   render_backlog.py        Regenerates the backlog documents from source data
@@ -186,6 +188,7 @@ scripts/
   validate_telemetry_retention.py Checks the never-stored rule and its summaries
   validate_hashes.py         Checks the hash statement and its cross-references
   validate_security_table.py Checks the tested-guarantees table stays finite and accurate
+  validate_readme_status.py Checks the README status, crate count, and backlog link
   validate_encryption_claims.py Checks the docs do not promise at-rest encryption
   validate_model_claims.py   Checks model budgets are targets, not measurements
   sbom.py                    Generates the SBOM and an unsigned attestation placeholder
