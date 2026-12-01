@@ -45,7 +45,7 @@ CRATES = [
     ("curbcut-understand", "Classification, chunking, simplification, summarization, and reading level.", ["curbcut-core"]),
     ("curbcut-adapt", "Profiles, rules engine, layout solver, typography, and the explanation report.", ["curbcut-core", "curbcut-understand"]),
     ("curbcut-render", "Overlay plan types, hit-testing, and rendering contracts.", ["curbcut-core", "curbcut-adapt"]),
-    ("curbcut-tts", "TTS abstraction, audio focus, voice command grammar, and reading position.", ["curbcut-core"]),
+    ("curbcut-tts", "TTS abstraction, audio focus, voice command grammar, reading position, and word highlighting.", ["curbcut-core"]),
     ("curbcut-input", "Global shortcuts, hover/click routing, and switch access.", ["curbcut-core"]),
     ("curbcut-store", "Storage schema, migrations, repositories, key handling, the plan cache, the sealed understanding cache, per-app layout memory, and learned simplifications.", ["curbcut-core"]),
     ("curbcut-telemetry", "Opt-in, counts-only telemetry and redaction.", ["curbcut-core"]),
@@ -376,11 +376,17 @@ CRATE_STATUS = {
         "one-hour schedule and counts every overlap. `ReadingCursor` reads the\n"
         "current selection or reads from the pointer one sentence at a time,\n"
         "keeps the position across a stop and resume, and stores offsets only.\n"
+        "`word_spans` returns the byte span of every whitespace-delimited word\n"
+        "inside a sentence, and `Karaoke` turns a word-boundary offset into the\n"
+        "span to paint and ignores a repeated or earlier offset. No adapter\n"
+        "reports word-boundary events yet, so end-to-end alignment is\n"
+        "unmeasured; this is the pure half only.\n"
         "See\n"
         "[`../../docs/SPEECH.md`](../../docs/SPEECH.md),\n"
         "[`../../docs/VOICE_COMMANDS.md`](../../docs/VOICE_COMMANDS.md),\n"
-        "[`../../docs/COEXISTENCE.md`](../../docs/COEXISTENCE.md), and\n"
-        "[`../../docs/READING_POSITION.md`](../../docs/READING_POSITION.md)."
+        "[`../../docs/COEXISTENCE.md`](../../docs/COEXISTENCE.md),\n"
+        "[`../../docs/READING_POSITION.md`](../../docs/READING_POSITION.md), and\n"
+        "[`../../docs/HIGHLIGHT.md`](../../docs/HIGHLIGHT.md)."
     ),
     "curbcut-telemetry": (
         "The counts-only telemetry schema is implemented: `MetricKey` is a\n"

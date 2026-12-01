@@ -23,6 +23,12 @@
 //! counts leave the cursor. See
 //! [`../../../docs/READING_POSITION.md`](../../../docs/READING_POSITION.md).
 //!
+//! [`highlight`] computes the word spans behind the `read_aloud.highlight`
+//! setting, and [`highlight::Karaoke`] turns a word-boundary offset into the
+//! span to paint. It is the pure half only: no adapter reports boundaries yet,
+//! so end-to-end alignment is unmeasured. See
+//! [`../../../docs/HIGHLIGHT.md`](../../../docs/HIGHLIGHT.md).
+//!
 //! The rest of the crate is added incrementally; see
 //! [`../../../backlog/EPICS.md`](../../../backlog/EPICS.md).
 
@@ -48,6 +54,9 @@ pub mod command;
 
 /// Read selection and read-from-here.
 pub mod read;
+
+/// Word spans for karaoke highlighting while reading aloud.
+pub mod highlight;
 
 /// Voices and the download policy.
 pub mod voice;

@@ -126,6 +126,7 @@ docs/
   LEARNED_SIMPLIFICATIONS.md Learned simplifications: hashed accept/reject feedback, bounded adaptation
   CONFIRM.md               Confirmation and undo: consequence, outcome, action log
   HOVER.md                 Pointer tracking: dwell, move threshold, Wayland limit
+  HIGHLIGHT.md             Karaoke word highlighting: word spans, ordering, unmeasured alignment
   CLICKS.md                Click routing: consume or hand off, focus, no double-click
   FOCUS_ORDER.md           Keyboard focus order: tab cycle, no traps, shortcuts
   SWITCH_ACCESS.md         Switch access: auto scan, step scan, dwell clicking
