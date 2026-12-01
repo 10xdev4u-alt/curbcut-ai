@@ -187,6 +187,7 @@ scripts/
   validate_hashes.py         Checks the hash statement and its cross-references
   validate_security_table.py Checks the tested-guarantees table stays finite and accurate
   validate_encryption_claims.py Checks the docs do not promise at-rest encryption
+  validate_model_claims.py   Checks model budgets are targets, not measurements
   sbom.py                    Generates the SBOM and an unsigned attestation placeholder
   validate_supply_chain.py   Checks release prerequisites and supply-chain claims
   validate_reproducibility.py Checks the two-build record and its honest limit
