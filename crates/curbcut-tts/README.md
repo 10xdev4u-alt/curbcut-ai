@@ -1,6 +1,6 @@
 # curbcut-tts
 
-TTS abstraction, audio focus, voice command grammar, and reading position.
+TTS abstraction, audio focus, voice command grammar, reading position, and word highlighting.
 
 ## Status
 
@@ -19,11 +19,17 @@ request, and resumes it when the reader goes quiet. `simulate` runs a
 one-hour schedule and counts every overlap. `ReadingCursor` reads the
 current selection or reads from the pointer one sentence at a time,
 keeps the position across a stop and resume, and stores offsets only.
+`word_spans` returns the byte span of every whitespace-delimited word
+inside a sentence, and `Karaoke` turns a word-boundary offset into the
+span to paint and ignores a repeated or earlier offset. No adapter
+reports word-boundary events yet, so end-to-end alignment is
+unmeasured; this is the pure half only.
 See
 [`../../docs/SPEECH.md`](../../docs/SPEECH.md),
 [`../../docs/VOICE_COMMANDS.md`](../../docs/VOICE_COMMANDS.md),
-[`../../docs/COEXISTENCE.md`](../../docs/COEXISTENCE.md), and
-[`../../docs/READING_POSITION.md`](../../docs/READING_POSITION.md).
+[`../../docs/COEXISTENCE.md`](../../docs/COEXISTENCE.md),
+[`../../docs/READING_POSITION.md`](../../docs/READING_POSITION.md), and
+[`../../docs/HIGHLIGHT.md`](../../docs/HIGHLIGHT.md).
 
 ## Build and test
 
