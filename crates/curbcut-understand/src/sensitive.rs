@@ -18,6 +18,7 @@
 //! - **The signal table is data.** [`SensitiveGuard::signals`] is the auditable
 //!   list, and it can be extended or cleared without touching the logic.
 
+use std::borrow::Cow;
 use std::fmt;
 
 /// A domain whose content is sensitive.
@@ -258,13 +259,16 @@ impl SensitiveGuard {
     /// Scans a text.
     pub fn scan(&self, text: &str) -> GuardDecision {
         let lower = text.to_lowercase();
+        // Built once per scan, not once per marker: phrases are matched
+        // against it so spacing between words does not hide a signal.
+        let collapsed = collapse_whitespace(&lower);
         let mut strong_by_domain: [usize; 3] = [0; 3];
         let mut weak_by_domain: [usize; 3] = [0; 3];
         let mut strong_hits = 0_usize;
         let mut weak_hits = 0_usize;
 
         for signal in &self.signals {
-            if !contains_signal(&lower, signal.marker) {
+            if !contains_signal(&lower, &collapsed, signal.marker) {
                 continue;
             }
             let index = domain_index(signal.domain);
@@ -350,10 +354,11 @@ fn domain_index(domain: SensitiveDomain) -> usize {
 ///
 /// A single-word marker must sit on word boundaries, so `bank` matches
 /// "river bank" but not "banking". A multi-word marker is a phrase and is
-/// matched as a substring.
-fn contains_signal(lower: &str, marker: &str) -> bool {
+/// matched against `collapsed`, where every run of Unicode whitespace is one
+/// space, so a wrapped, tabbed, or double-spaced phrase still matches.
+fn contains_signal(lower: &str, collapsed: &str, marker: &str) -> bool {
     if marker.contains(' ') {
-        return lower.contains(marker);
+        return collapsed.contains(marker);
     }
     let bytes = lower.as_bytes();
     lower.match_indices(marker).any(|(at, _)| {
@@ -362,6 +367,42 @@ fn contains_signal(lower: &str, marker: &str) -> bool {
         let after_ok = end == bytes.len() || !is_word_byte(bytes[end]);
         before_ok && after_ok
     })
+}
+
+/// A view of `text` with every run of Unicode whitespace replaced by one space
+/// and the ends trimmed.
+///
+/// The input is borrowed when it already has that shape, so ordinary text costs
+/// one scan and no allocation. Otherwise one [`String`] is allocated per call.
+fn collapse_whitespace(text: &str) -> Cow<'_, str> {
+    let mut needs_collapse = false;
+    let mut after_space = true;
+    for ch in text.chars() {
+        if ch.is_whitespace() {
+            if after_space || ch != ' ' {
+                needs_collapse = true;
+                break;
+            }
+            after_space = true;
+        } else {
+            after_space = false;
+        }
+    }
+    if !needs_collapse && after_space && !text.is_empty() {
+        needs_collapse = true;
+    }
+    if !needs_collapse {
+        return Cow::Borrowed(text);
+    }
+
+    let mut collapsed = String::with_capacity(text.len());
+    for word in text.split_whitespace() {
+        if !collapsed.is_empty() {
+            collapsed.push(' ');
+        }
+        collapsed.push_str(word);
+    }
+    Cow::Owned(collapsed)
 }
 
 /// Whether a byte continues a word.

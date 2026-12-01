@@ -255,6 +255,146 @@ fn the_guard_is_pure() {
     assert_eq!(guard.signals().len(), guard.signals().len());
 }
 
+/// A wrapped or oddly spaced phrase must trigger in its domain and refuse a
+/// rewrite.
+fn assert_phrase_survives_spacing(text: &str, domain: SensitiveDomain) {
+    let guard = guard();
+    assert!(
+        guard.is_sensitive(text),
+        "the guard missed a phrase broken by whitespace"
+    );
+    assert_eq!(guard.domains(text), vec![domain]);
+    assert_eq!(
+        guard.auto_simplify(text, "A short rewrite."),
+        Simplification::Original(text.to_string()),
+        "a wrapped sensitive sentence must not be rewritten"
+    );
+}
+
+#[test]
+fn a_phrase_matches_across_a_line_break() {
+    assert_phrase_survives_spacing(
+        "Your routing\nnumber is 091000019.",
+        SensitiveDomain::Financial,
+    );
+}
+
+#[test]
+fn a_phrase_matches_across_a_tab() {
+    assert_phrase_survives_spacing(
+        "Your routing\tnumber is 091000019.",
+        SensitiveDomain::Financial,
+    );
+}
+
+#[test]
+fn a_phrase_matches_across_a_double_space() {
+    assert_phrase_survives_spacing(
+        "Your routing  number is 091000019.",
+        SensitiveDomain::Financial,
+    );
+}
+
+#[test]
+fn a_phrase_matches_with_leading_and_trailing_space() {
+    assert_phrase_survives_spacing(
+        "   Your routing number is 091000019.   ",
+        SensitiveDomain::Financial,
+    );
+    assert_phrase_survives_spacing(
+        "   Your lab   results\tare ready.\n",
+        SensitiveDomain::Medical,
+    );
+}
+
+#[test]
+fn a_phrase_matches_across_a_non_breaking_space() {
+    assert_phrase_survives_spacing(
+        "Your routing\u{00A0}number is 091000019.",
+        SensitiveDomain::Financial,
+    );
+}
+
+#[test]
+fn lab_results_survive_a_wrapped_line() {
+    assert_phrase_survives_spacing("Your lab\nresults are ready.", SensitiveDomain::Medical);
+}
+
+#[test]
+fn a_phrase_matches_when_split_across_three_lines() {
+    assert_phrase_survives_spacing(
+        "The annual\npercentage\nrate is 6%.",
+        SensitiveDomain::Financial,
+    );
+}
+
+#[test]
+fn a_phrase_does_not_match_out_of_order_or_interleaved() {
+    let guard = guard();
+    // The same words in a different order are not the phrase.
+    assert!(!guard.is_sensitive("Your number routing is 091000019."));
+    assert!(!guard.is_sensitive("Your results lab are ready."));
+    // An intervening word breaks the phrase rather than being skipped.
+    assert!(!guard.is_sensitive("Your routing code number is 091000019."));
+    assert!(!guard.is_sensitive("Your lab test results are ready."));
+    assert!(
+        !guard.is_sensitive("Your routing\ncode\nnumber is 091000019."),
+        "a line break must not make an interleaved phrase match"
+    );
+}
+
+/// Every shipped multi-word marker must survive each whitespace shape, not just
+/// the two that the focused tests name.
+#[test]
+fn every_multi_word_marker_matches_across_whitespace() {
+    let guard = guard();
+    let mut checked = 0_usize;
+    for signal in guard.signals() {
+        let marker = signal.marker();
+        if !marker.contains(' ') || signal.strength() != SignalStrength::Strong {
+            continue;
+        }
+        for (shape, replacement) in [
+            ("line break", "\n"),
+            ("tab", "\t"),
+            ("double space", "  "),
+            ("non-breaking space", "\u{a0}"),
+            ("ideographic space", "\u{3000}"),
+        ] {
+            let wrapped = marker.replace(' ', replacement);
+            let text = format!("Before {wrapped} after.");
+            assert!(
+                guard.is_sensitive(&text),
+                "{marker:?} stopped matching when its space became a {shape}"
+            );
+            assert_eq!(
+                guard.domains(&text),
+                vec![signal.domain()],
+                "{marker:?} reported the wrong domain for a {shape}"
+            );
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 21, "the strong multi-word marker set changed");
+}
+
+/// Collapsing must not invent whitespace: two tokens that touch stay one token.
+#[test]
+fn a_phrase_never_matches_without_whitespace_between_the_words() {
+    let guard = guard();
+    for text in [
+        "Your routing,number is 091000019.",
+        "Your routing\u{200b}number is 091000019.",
+        "Your lab.results are ready.",
+        "Your terms/of/service apply.",
+    ] {
+        assert!(
+            !guard.is_sensitive(text),
+            "{text:?} matched a phrase with no whitespace between its words"
+        );
+    }
+}
+
 #[test]
 fn the_documented_rules_match_the_code() {
     let doc = include_str!("../../../../docs/SENSITIVE_CONTENT.md");

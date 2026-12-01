@@ -44,7 +44,10 @@ weak marker never triggers; two from the same domain do.
 
 Matching is case-insensitive. A single-word marker sits on word boundaries, so
 `bank` matches "river bank" but not "banking". A multi-word marker is a phrase
-and matches as a substring, so `power of attorney` matches with any spacing.
+and matches as a substring of the text with each run of whitespace collapsed to
+one space, so `power of attorney` matches with any spacing, including a tab or a
+line break. The collapsed view never joins words that have no whitespace between
+them, so the phrase still matches only in order and with no word in between.
 
 ## API
 
@@ -61,10 +64,11 @@ and matches as a substring, so `power of attorney` matches with any spacing.
 
 ## Behavior
 
-`scan` lowercases the text once, then walks the signal table. Strong hits are
-counted per domain; weak hits are counted per domain. A domain triggers when it
-has a strong hit or at least `weak_threshold` weak hits. Domains are reported in
-`SensitiveDomain::ALL` order. `set_weak_threshold(0)` disables weak signals.
+`scan` lowercases the text and collapses each run of whitespace to one space,
+once, then walks the signal table. Strong hits are counted per domain; weak hits
+are counted per domain. A domain triggers when it has a strong hit or at least
+`weak_threshold` weak hits. Domains are reported in `SensitiveDomain::ALL`
+order. `set_weak_threshold(0)` disables weak signals.
 
 `auto_simplify` checks both the original and the candidate, so a sensitive
 rewrite cannot slip through a clear original. An empty candidate falls back to
