@@ -314,9 +314,12 @@ fn from_points(points: Vec<KeyPoint>) -> Summary {
 }
 
 /// A point over `start..end`, with text that fits the range length.
+///
+/// `saturating_sub` lets a test build an inverted range; the text length is not
+/// what the reading-order check reads.
 fn point(start: usize, end: usize, rank: usize) -> KeyPoint {
     KeyPoint::new(
-        "x".repeat(end - start),
+        "x".repeat(end.saturating_sub(start)),
         start,
         end,
         ChunkId(rank as u64),
@@ -343,6 +346,25 @@ fn an_overlapping_pair_fails_the_reading_order_check() {
     // Reversed order was already caught.
     let reversed = from_points(vec![point(5, 15, 1), point(0, 10, 2)]);
     assert!(!reversed.reading_order_preserved());
+
+    // Identical ranges overlap completely.
+    let identical = from_points(vec![point(0, 10, 1), point(0, 10, 2)]);
+    assert!(!identical.reading_order_preserved());
+}
+
+#[test]
+fn a_malformed_range_fails_the_reading_order_check() {
+    // `start > end` is not a range at all.
+    assert!(!from_points(vec![point(10, 5, 1)]).reading_order_preserved());
+    assert!(!from_points(vec![point(10, 5, 1), point(20, 30, 2)]).reading_order_preserved());
+    assert!(!from_points(vec![point(0, 10, 1), point(30, 20, 2)]).reading_order_preserved());
+
+    // The source is 32 bytes in `from_points`, so a range past its end is not
+    // inside it, even when it moves forward.
+    assert!(!from_points(vec![point(0, 10, 1), point(30, 33, 2)]).reading_order_preserved());
+    assert!(!from_points(vec![point(0, 33, 1)]).reading_order_preserved());
+    // A range ending exactly at the last byte is inside the source.
+    assert!(from_points(vec![point(0, 10, 1), point(20, 32, 2)]).reading_order_preserved());
 }
 
 #[test]
@@ -353,6 +375,10 @@ fn touching_ranges_preserve_the_reading_order() {
 
     let gapped = from_points(vec![point(0, 10, 1), point(20, 30, 2)]);
     assert!(gapped.reading_order_preserved());
+
+    // A zero-length point at the boundary touches without overlapping.
+    let empty_at_boundary = from_points(vec![point(0, 10, 1), point(10, 10, 2)]);
+    assert!(empty_at_boundary.reading_order_preserved());
 
     assert!(from_points(Vec::new()).reading_order_preserved());
     assert!(from_points(vec![point(4, 9, 1)]).reading_order_preserved());

@@ -256,14 +256,22 @@ impl Summary {
         (self.text().len() as f32 / self.source_len_bytes as f32).min(1.0)
     }
 
-    /// Whether the points are in ascending source order with no overlap.
+    /// Whether every point is a well-formed range in ascending source order
+    /// with no overlap.
     ///
-    /// Each point must end at or before the next one starts, so touching
-    /// ranges are fine and overlapping ones are not.
+    /// A point must satisfy `start <= end <= source_len_bytes`, and each point
+    /// must end at or before the next one starts. Touching ranges are fine and
+    /// overlapping ones are not.
     pub fn reading_order_preserved(&self) -> bool {
-        self.points
-            .windows(2)
-            .all(|pair| pair[0].start <= pair[1].start && pair[0].end <= pair[1].start)
+        let well_formed = self
+            .points
+            .iter()
+            .all(|point| point.start <= point.end && point.end <= self.source_len_bytes);
+        well_formed
+            && self
+                .points
+                .windows(2)
+                .all(|pair| pair[0].end <= pair[1].start)
     }
 
     /// Every citation, in reading order.
