@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail if the docs promise at-rest encryption that the code does not implement.
 
-Issue #256 (CC-126) found the front page saying profiles live "in an encrypted
+Issue #256 (CC-132) found the front page saying profiles live "in an encrypted
 local store", and the architecture and threat-model tables listing "SQLCipher",
 "encrypted DB", and "RAM + encrypted cache" as present-tense facts. The store
 crates are in-memory only (SECURITY.md, docs/PRIVACY_FINDINGS.md F-01, CC-093),
