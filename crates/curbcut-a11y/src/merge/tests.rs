@@ -438,6 +438,72 @@ fn vision_only_ids_follow_the_input_order() {
 }
 
 #[test]
+fn a_vision_id_never_collides_with_an_a11y_id() {
+    // The configured start sits exactly on an a11y id. The vision-only element
+    // must take the next free value instead of duplicating it: the graph is
+    // keyed by id, and a duplicate is rejected by the core validator.
+    let a = element(1_000, 0, 0, 10, 10, Role::Button);
+    let v = detection(500, 500, 10, 10, Role::Button);
+    let engine = MergeEngine::new(MergeConfig::new(0.3, 0.5, 1_000));
+
+    let report = engine.merge(app(), std::slice::from_ref(&a), std::slice::from_ref(&v));
+    let ids: Vec<u64> = report
+        .elements()
+        .iter()
+        .map(|merged| merged.element().id.get())
+        .collect();
+    assert_eq!(ids, vec![1_000, 1_001]);
+    assert_ne!(ids[0], ids[1], "merged element ids must be unique");
+}
+
+#[test]
+fn a_vision_id_never_collides_with_another_at_the_top_of_the_id_space() {
+    // `start + index` with `saturating_add` mapped every detection onto
+    // `u64::MAX`, so two vision-only elements shared one id.
+    let engine = MergeEngine::new(MergeConfig::new(0.3, 0.5, u64::MAX));
+    let first = detection(0, 0, 10, 10, Role::Icon);
+    let second = detection(20, 0, 10, 10, Role::Icon);
+
+    let report = engine.merge(app(), &[], &[first, second]);
+    let ids: Vec<u64> = report
+        .elements()
+        .iter()
+        .map(|merged| merged.element().id.get())
+        .collect();
+    assert_eq!(
+        ids,
+        vec![u64::MAX, 0],
+        "the search wraps to the first free id"
+    );
+}
+
+#[test]
+fn vision_ids_keep_input_order_while_skipping_used_ids() {
+    // a11y ids 10 and 12 are in the graph, so the three detections take 11,
+    // 13, and 14, in input order.
+    let a = vec![
+        element(10, 0, 0, 10, 10, Role::Button),
+        element(12, 0, 0, 10, 10, Role::StaticText),
+    ];
+    let v = vec![
+        detection(500, 0, 10, 10, Role::Button),
+        detection(600, 0, 10, 10, Role::StaticText),
+        detection(700, 0, 10, 10, Role::Icon),
+    ];
+    let engine = MergeEngine::new(MergeConfig::new(0.3, 0.5, 10));
+
+    let report = engine.merge(app(), &a, &v);
+    let ids: Vec<u64> = report
+        .elements()
+        .iter()
+        .map(|merged| merged.element().id.get())
+        .collect();
+    assert_eq!(ids, vec![10, 12, 11, 13, 14]);
+    let unique: std::collections::BTreeSet<u64> = ids.iter().copied().collect();
+    assert_eq!(unique.len(), ids.len(), "every merged id is unique");
+}
+
+#[test]
 fn the_merge_is_deterministic() {
     let a = vec![
         element(1, 0, 0, 100, 100, Role::Button),

@@ -27,6 +27,12 @@ vision detections into one screen graph. `CC-030`.
    property, clamped to `0.0..=1.0` — a vision-sourced text does not inherit
    the a11y element's confidence. The element's own `confidence` is still the
    higher of the two, because the element exists in both pipelines.
+5. **Ids are unique.** A vision-only id is allocated from the ids the graph
+   already holds, so it cannot duplicate an a11y id or another vision-only id.
+   The k-th unmatched detection takes the k-th free id at or after the start,
+   so input order is preserved. The core validator rejects a graph with a
+   duplicate id.
+>>>>>>> 15b81d5 (fix: allocate vision-only ids from the ids already in the graph (#281))
 
 ## Matching
 
@@ -61,7 +67,11 @@ The merged confidence is the higher of the two. `source` is `A11y | Vision`.
 Unmatched a11y elements become **semantic-only** nodes (`is_semantic_only`):
 invisible but focusable, with a11y provenance on every property. Unmatched
 vision detections become **vision-only** nodes (`is_vision_only`) with ids from
-`MergeConfig::vision_id_start` (default `1_000_000_000`) in input order.
+`MergeConfig::vision_id_start` (default `1_000_000_000`) in input order, taking
+the first free id at or after that value. An id already in the graph — an a11y
+element's, or an earlier vision-only element's — is skipped, and the search
+wraps at the top of the id space, so merged ids are unique even when the start
+overlaps the a11y tree or sits at `u64::MAX`.
 
 ## API
 
