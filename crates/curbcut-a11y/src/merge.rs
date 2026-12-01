@@ -149,7 +149,9 @@ impl Default for MergeConfig {
 /// A blind `start + index` collides as soon as the start overlaps the a11y tree,
 /// and `saturating_add` maps every detection at the top of the id space onto one
 /// id. The set holds every id already in the graph, so the search skips them and
-/// still hands ids out in input order. It always terminates: the set is finite.
+/// still hands ids out in input order. It always terminates: the set holds at
+/// most the a11y elements and the detections, far fewer than the `2^64` values
+/// an id can take.
 fn allocate_vision_id(start: u64, used: &mut BTreeSet<u64>) -> ElementId {
     let mut id = start;
     while !used.insert(id) {
