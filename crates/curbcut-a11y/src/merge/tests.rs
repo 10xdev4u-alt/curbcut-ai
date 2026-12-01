@@ -160,6 +160,23 @@ fn a_role_conflict_keeps_the_a11y_role_and_its_confidence() {
 }
 
 #[test]
+fn a_role_conflict_bounds_the_role_confidence() {
+    // `Provenance` documents `0.0..=1.0`, so the role property clamps an
+    // out-of-range element confidence. The element's own confidence is not a
+    // provenance value and keeps the higher of the two pipelines' figures.
+    let engine = MergeEngine::default();
+    for (raw, expected) in [(2.5_f32, 1.0_f32), (-1.0, 0.0)] {
+        let mut a = element(1, 0, 0, 100, 100, Role::Button);
+        a.confidence = raw;
+        let v = VisionDetection::new(Rect::new(0, 0, 100, 100), Role::Link, 0.2);
+        let report = engine.merge(app(), &[a], &[v]);
+        let merged = &report.elements()[0];
+        assert_eq!(merged.provenance().role.confidence, expected);
+        assert_eq!(report.conflicts(), 1);
+    }
+}
+
+#[test]
 fn disagreeing_rects_are_unioned_and_flagged() {
     let engine = MergeEngine::default();
     let a = element(1, 0, 0, 100, 100, Role::Button);

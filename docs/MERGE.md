@@ -25,10 +25,11 @@ vision detections into one screen graph. `CC-030`.
    supplied the rect, role, label, text, and state of a merged element, and each
    property's confidence is the confidence of the pipeline that supplied that
    property, clamped to `0.0..=1.0` — a vision-sourced text does not inherit
-   the a11y element's confidence. The role is the a11y role, so the role
-   provenance names only a11y; a role disagreement is a conflict, not a second
-   source for the value. The element's own `confidence` is still the
-   higher of the two, because the element exists in both pipelines.
+   the a11y element's confidence. For a matched pair the role is the a11y
+   role, so the role provenance names only a11y; a role disagreement is a
+   conflict, not a second source for the value. The element's own `confidence`
+   is still the higher of the two, because the element exists in both
+   pipelines.
 5. **Ids are unique.** A vision-only id is allocated from the ids the graph
    already holds, so it cannot duplicate an a11y id or another vision-only id.
    The k-th unmatched detection takes the k-th free id at or after the start,
