@@ -46,6 +46,26 @@ fn the_documented_example_parses() {
 }
 
 #[test]
+fn a_deeply_dotted_table_header_is_an_error_not_a_crash() {
+    // A header path becomes one nested table per segment, and a table tree is
+    // dropped recursively. A 40 KB document used to build a tree deep enough
+    // that dropping it aborted the process, so the public entry point must
+    // report an ordinary config error instead.
+    let mut src = String::from("[");
+    for i in 0..5_000 {
+        if i > 0 {
+            src.push('.');
+        }
+        src.push('p');
+    }
+    src.push_str("]\n");
+
+    let err = Config::from_toml(&src).expect_err("an over-deep header is not a config");
+    assert!(err.to_string().contains("nesting too deep"), "{err}");
+    assert!(err.to_string().contains("line 1"), "{err}");
+}
+
+#[test]
 fn an_invalid_document_never_replaces_the_active_config() {
     let slot = ConfigSlot::from_toml(EXAMPLE).expect("valid");
     let before = slot.get();

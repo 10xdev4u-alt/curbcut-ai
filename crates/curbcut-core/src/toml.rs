@@ -121,7 +121,11 @@ struct Parser<'a> {
     depth: usize,
 }
 
-/// Maximum array/inline-table nesting the parser accepts.
+/// Maximum nesting the parser accepts.
+///
+/// This bounds both an array or inline-table depth and the number of segments
+/// in a table header path, because a header path becomes one nested table per
+/// segment. A document deeper than this is rejected rather than parsed.
 pub const MAX_NESTING: usize = 32;
 
 impl<'a> Parser<'a> {
@@ -240,6 +244,14 @@ impl<'a> Parser<'a> {
         let mut path = vec![self.parse_key()?];
         while self.peek() == Some('.') {
             self.bump();
+            // A header path becomes one nested table per segment. Bounding the
+            // path bounds the tree, and a tree is dropped recursively, so an
+            // unbounded path would abort the process on drop instead of
+            // reporting an error. This is the third nesting form, after arrays
+            // and inline tables.
+            if path.len() >= MAX_NESTING {
+                return self.err("nesting too deep");
+            }
             path.push(self.parse_key()?);
         }
         Ok(path)
@@ -540,6 +552,49 @@ mod tests {
         src.push('1');
         src.push_str(&"]".repeat(200));
         let err = parse(&src).expect_err("nesting too deep");
+        assert!(err.to_string().contains("nesting too deep"), "{err}");
+    }
+
+    #[test]
+    fn a_deeply_dotted_table_header_is_rejected_without_overflowing() {
+        // The guard covers arrays and inline tables; a table header is the
+        // third way to nest, and each segment becomes one level of table. A
+        // long path used to build a tree deep enough that dropping it
+        // overflowed the stack, aborting the process instead of erroring.
+        let mut src = String::from("[");
+        for i in 0..5_000 {
+            if i > 0 {
+                src.push('.');
+            }
+            src.push('a');
+        }
+        src.push_str("]\n");
+        let err = parse(&src).expect_err("a 5,000-segment table path is not a table");
+        assert!(err.to_string().contains("nesting too deep"), "{err}");
+    }
+
+    #[test]
+    fn a_table_header_at_the_nesting_limit_still_parses() {
+        let path = vec!["t"; MAX_NESTING].join(".");
+        let src = format!("[{path}]\nleaf = 1\n");
+        let root = parse(&src).expect("within the limit");
+        // Walk down the chain, so the header is proven to build a real nested
+        // table rather than being accepted and discarded.
+        let mut table = root.get("t").expect("the outermost table");
+        for _ in 1..MAX_NESTING {
+            table = match table {
+                TomlValue::Table(map) => map.get("t").expect("the next table"),
+                other => panic!("expected a table, got {other:?}"),
+            };
+        }
+        match table {
+            TomlValue::Table(map) => assert_eq!(map.get("leaf"), Some(&TomlValue::Integer(1))),
+            other => panic!("expected the innermost table, got {other:?}"),
+        }
+
+        // One segment deeper is rejected rather than built or dropped.
+        let too_deep = format!("[{}]\n", vec!["t"; MAX_NESTING + 1].join("."));
+        let err = parse(&too_deep).expect_err("one segment over the limit is rejected");
         assert!(err.to_string().contains("nesting too deep"), "{err}");
     }
 
