@@ -36,7 +36,7 @@
   - No network-capable code in the capture/vision crates (enforced by a build-time dependency allow-list).
   - Runtime kill-switch: a config flag and a compiled `offline` feature that removes the HTTP client.
   - CI socket guard: `scripts/socket_guard.py` runs the `net_probe` example under `strace` and fails on any non-Unix `connect(2)`.
-  - Models pinned by hash and signed; no remote model download at runtime.
+  - Models pinned by hash; a test-only HMAC release-MAC guard verifies the pin, with no production loader and no Ed25519 backend wired (CC-094); no remote model download at runtime.
   - Minimal permissions: no microphone unless voice control is on; no camera ever.
 
 The compiled-in update check is the one documented exception to the opt-in
@@ -44,12 +44,12 @@ promise; see [`docs/NETWORK_POLICY.md`](NETWORK_POLICY.md).
 
 ### T2. Persistent storage leakage
 
-- **Threat:** the SQLite store or cache is read from disk or from a backup.
+- **Threat:** a store or cache written to disk is read from disk or from a backup.
 - **Mitigations:**
-  - SQLCipher with a key in the OS keychain (Keychain / DPAPI / libsecret).
-  - Cache entries encrypted; keys rotated on profile export/import.
+  - SQLCipher with a key in the OS keychain (Keychain / DPAPI / libsecret) is planned, not implemented (F-01/CC-093); the store is in-memory only today.
+  - Cache encryption and key rotation on profile export/import are planned, not implemented (F-01/CC-093; key rotation is DC-28).
   - No content in crash reports or logs (redaction layer + tests that grep dumps for known fixture strings).
-  - Secure delete on store wipe.
+  - Secure delete on store wipe is planned, not implemented (F-01).
 
 ### T3. Memory scraping
 
@@ -134,11 +134,11 @@ data, not a second inventory.
 | Data | Location | Lifetime | Encryption | Logs? |
 | --- | --- | --- | --- | --- |
 | Frames | RAM ring buffer | ≤ 2 s | mlock | never |
-| OCR text | RAM + encrypted cache | session + LRU | at rest | never |
+| OCR text | RAM + model cache | session + LRU | none today; cache encryption planned (F-01, CC-093) | never |
 | Element graph | RAM | session | n/a | never |
-| Profiles | SQLite | until deleted | SQLCipher | never |
-| App layouts | SQLite | until deleted | SQLCipher | never |
-| Learned simplifications | SQLite | until deleted | SQLCipher | never |
+| Profiles | SQLite (planned) | until deleted | SQLCipher planned (F-01, CC-093) | never |
+| App layouts | SQLite (planned) | until deleted | SQLCipher planned (F-01, CC-093) | never |
+| Learned simplifications | SQLite (planned) | until deleted | SQLCipher planned (F-01, CC-093) | never |
 | Voice audio | RAM | < 1 s | n/a | never |
 | Voice transcripts | never stored | n/a | n/a | never |
 | Action log | RAM today; SQLite planned | session (RAM); 30-days is a planned target, not enforced | SQLCipher planned | type + rule + outcome, no content; see [DATA_INVENTORY.md](DATA_INVENTORY.md) §Retention decisions |
