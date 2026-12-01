@@ -739,8 +739,8 @@ Implemented in `crates/curbcut-render/src/focus.rs`. See
 - `FocusLens` magnifies a region. `update` leads the pointer in the direction of
   travel by `lead_px`, moves the centre halfway to the target, and rejects a move
   inside `dead_zone_px` so the lens does not jitter.
-- `source_rect` is the magnified region: a square of side
-  `screen.width / magnification`, clamped to the screen.
+- `source_rect` is the magnified region: a square whose side is the screen's
+  shorter side divided by the magnification, clamped to the screen.
 - Both surfaces return `None` under `MotionMode::Reduced`.
 
 ### 9.2 Animation policy

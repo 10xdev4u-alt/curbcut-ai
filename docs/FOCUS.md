@@ -28,9 +28,10 @@ magnifies a region and leads the pointer slightly. `CC-058`.
   `dead_zone_px`, `center`, `update`, `source_rect`, `motion`, `set_motion`.
   Magnification is clamped to `1.0..=8.0`, lead and dead zone to `0..=64`.
 
-`source_rect` is the screen region the lens magnifies: a square of side
-`screen.width / magnification`, centred on the lens and clamped. A higher
-magnification reads a smaller region.
+`source_rect` is the screen region the lens magnifies: a square whose side is
+the screen's shorter side divided by the magnification, centred on the lens and
+clamped. A higher magnification reads a smaller region, and the square always
+fits the screen, on landscape and portrait displays alike.
 
 ## Privacy
 

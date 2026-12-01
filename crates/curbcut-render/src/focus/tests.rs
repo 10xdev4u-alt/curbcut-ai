@@ -186,6 +186,83 @@ fn the_source_rect_clamps_to_the_screen() {
 }
 
 #[test]
+fn the_source_rect_fits_a_landscape_screen() {
+    // A 16:9 screen is wider than it is tall, so a square built from its width
+    // is taller than the screen. The region must be bounded by the shorter
+    // side and stay centred on the lens.
+    let landscape = Rect::new(0, 0, 1920, 1080);
+
+    let mut lens = FocusLens::new(1.0, 0, 0, MotionMode::Full);
+    lens.update(Point::new(960, 540), landscape);
+    let rect = lens.source_rect(landscape).expect("placed");
+    assert_eq!(rect, Rect::new(420, 0, 1080, 1080));
+    assert!(
+        rect.bottom() <= landscape.bottom(),
+        "{rect:?} exceeds {landscape:?}"
+    );
+
+    lens.set_magnification(1.5);
+    let rect = lens.source_rect(landscape).expect("placed");
+    assert_eq!(rect, Rect::new(600, 180, 720, 720));
+    assert_eq!(
+        rect.y + (rect.height as i32) / 2,
+        540,
+        "the region is centred on the lens"
+    );
+}
+
+#[test]
+fn the_source_rect_fits_a_portrait_screen() {
+    let portrait = Rect::new(0, 0, 1080, 1920);
+    let mut lens = FocusLens::new(1.0, 0, 0, MotionMode::Full);
+    lens.update(Point::new(540, 960), portrait);
+
+    let rect = lens.source_rect(portrait).expect("placed");
+    assert_eq!(rect, Rect::new(0, 420, 1080, 1080));
+    assert!(
+        rect.right() <= portrait.right(),
+        "{rect:?} exceeds {portrait:?}"
+    );
+}
+
+#[test]
+fn every_source_rect_fits_inside_its_screen() {
+    let screens = [
+        Rect::new(0, 0, 1920, 1080),
+        Rect::new(0, 0, 2560, 1440),
+        Rect::new(0, 0, 1280, 1024),
+        Rect::new(0, 0, 1080, 1920),
+        Rect::new(0, 0, 3440, 1440),
+        Rect::new(0, 0, 100, 100),
+    ];
+    for screen in screens {
+        for magnification in [1.0, 1.25, 1.5, 2.0, 3.0, 8.0] {
+            let mut lens = FocusLens::new(magnification, 0, 0, MotionMode::Full);
+            for point in [
+                Point::new(screen.x + 1, screen.y + 1),
+                Point::new(screen.right() - 1, screen.bottom() - 1),
+                Point::new(screen.right() / 2, screen.bottom() / 2),
+            ] {
+                lens.update(point, screen);
+                let rect = lens.source_rect(screen).expect("placed");
+                assert!(
+                    rect.x >= screen.x && rect.y >= screen.y,
+                    "{rect:?} starts outside {screen:?} at {magnification}x"
+                );
+                assert!(
+                    rect.right() <= screen.right() && rect.bottom() <= screen.bottom(),
+                    "{rect:?} exceeds {screen:?} at {magnification}x"
+                );
+                assert!(
+                    rect.width <= screen.width && rect.height <= screen.height,
+                    "{rect:?} is larger than {screen:?} at {magnification}x"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn the_source_rect_is_none_before_the_lens_is_placed() {
     let lens = FocusLens::new(2.0, 0, 0, MotionMode::Full);
     assert_eq!(lens.source_rect(screen()), None);

@@ -251,16 +251,19 @@ impl FocusLens {
 
     /// The screen region the lens magnifies, centred on the lens and clamped.
     ///
-    /// The side is `screen.width / magnification`, so a higher magnification
-    /// reads a smaller region. Returns `None` before the lens is placed.
+    /// The side is the screen's shorter side divided by the magnification, so
+    /// a higher magnification reads a smaller region and the square always
+    /// fits the screen. Returns `None` before the lens is placed.
     pub fn source_rect(&self, screen: Rect) -> Option<Rect> {
         if !self.has_center {
             return None;
         }
-        let side = (f64::from(screen.width) / self.magnification)
-            .round()
-            .max(1.0) as u32;
-        let side = side.min(screen.width);
+        // A square built from the width alone is taller than a landscape
+        // screen: the clamp then pins it at the top and its centre misses the
+        // lens by hundreds of pixels. The shorter side always fits.
+        let shorter = screen.width.min(screen.height);
+        let side = (f64::from(shorter) / self.magnification).round().max(1.0) as u32;
+        let side = side.min(shorter);
         let side_i32 = i32::try_from(side).unwrap_or(i32::MAX);
         let half = i32::try_from(side / 2).unwrap_or(i32::MAX);
         let max_x = screen.right().saturating_sub(side_i32).max(screen.x);
