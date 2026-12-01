@@ -140,28 +140,74 @@ fn a_negation_phrase_is_counted_once() {
     );
     // Any whitespace between the words of a phrase matches.
     assert_eq!(extract_negations("no\tone"), vec!["no one".to_string()]);
+    assert_eq!(extract_negations("no  one"), vec!["no one".to_string()]);
     assert_eq!(
         extract_negations("No one\nsaw no one."),
         vec!["no one".to_string(), "no one".to_string()]
     );
+    // A phrase followed by another word is still the phrase.
+    assert_eq!(extract_negations("no one else"), vec!["no one".to_string()]);
 }
 
 #[test]
-fn a_negation_phrase_that_is_kept_is_not_rejected() {
+fn a_phrase_does_not_span_punctuation() {
+    // The words of a phrase must be separated by whitespace alone. "no. one"
+    // and "no, one" are two words with a bare "no", not the phrase.
+    for text in ["no. one", "no, one", "no; one", "no-one", "no. One"] {
+        assert_eq!(
+            extract_negations(text),
+            vec!["no".to_string()],
+            "{text:?} must not be read as a phrase"
+        );
+    }
+    assert_eq!(
+        extract_negations("No. One person was hurt."),
+        vec!["no".to_string()]
+    );
+}
+
+#[test]
+fn a_kept_negation_phrase_is_not_rejected() {
     let checker = MeaningChecker::new();
 
     // Both sentences carry one negation, "no".
     assert!(checker
         .check("No one's notes were left.", "No notes were left.")
         .is_preserved());
+    // A punctuated "no, one" is a bare "no" in both sentences, so the rewrite
+    // keeps every negation.
+    assert!(checker
+        .check("We have no, one more chance.", "We have no more chance.")
+        .is_preserved());
+}
 
-    // The phrase itself is still one fact, so dropping it is one missing
-    // negation, not two.
+#[test]
+fn a_dropped_negation_phrase_is_one_missing_negation() {
+    let checker = MeaningChecker::new();
+
+    // The phrase is one fact, so dropping it is one missing negation, not two.
     let decision = checker.check("No one was hurt.", "Someone was hurt.");
     assert!(decision.is_rejected());
     let report = decision.report().expect("rejected");
     assert_eq!(report.missing().negations, 1);
     assert_eq!(report.original().negations, 1);
+}
+
+#[test]
+fn a_meaning_inverting_rewrite_is_not_accepted() {
+    let checker = MeaningChecker::new();
+
+    // The original says nobody was hurt. The candidate keeps a bare "no" and
+    // then asserts that one person was hurt, so the negation changed meaning
+    // and the rewrite must be rejected, not merged into a phrase.
+    let decision = checker.check("No one was hurt.", "No. One person was hurt.");
+    assert!(
+        decision.is_rejected(),
+        "an inverted negation must not be preserved"
+    );
+    let report = decision.report().expect("rejected");
+    assert_eq!(report.original().negations, 1);
+    assert_eq!(report.missing().negations, 1);
 }
 
 #[test]
