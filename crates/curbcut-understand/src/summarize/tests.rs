@@ -294,3 +294,92 @@ fn debug_prints_lengths_and_offsets_not_the_text() {
     assert!(!point_debug.contains("adapter"));
     assert!(point_debug.contains("text_len"));
 }
+
+/// A summary built from explicit points, for checking the public guard.
+fn from_points(points: Vec<KeyPoint>) -> Summary {
+    Summary::new(
+        points,
+        32,
+        SummaryOptions::default(),
+        SummaryMetrics {
+            source_sentences: 0,
+            candidates: 0,
+            selected: 0,
+            source_words: 0,
+            summary_words: 0,
+            rouge_1_recall: 0.0,
+            rouge_l_recall: 0.0,
+        },
+    )
+}
+
+/// A point over `start..end`, with text that fits the range length.
+///
+/// `saturating_sub` lets a test build an inverted range; the text length is not
+/// what the reading-order check reads.
+fn point(start: usize, end: usize, rank: usize) -> KeyPoint {
+    KeyPoint::new(
+        "x".repeat(end.saturating_sub(start)),
+        start,
+        end,
+        ChunkId(rank as u64),
+        rank,
+    )
+}
+
+#[test]
+fn an_overlapping_pair_fails_the_reading_order_check() {
+    // Both ranges move forward, but they share bytes 5..10.
+    let overlapping = from_points(vec![point(0, 10, 1), point(5, 15, 2)]);
+    assert!(
+        !overlapping.reading_order_preserved(),
+        "0..10 and 5..15 overlap"
+    );
+
+    // The second range is contained in the first.
+    let contained = from_points(vec![point(0, 20, 1), point(5, 10, 2)]);
+    assert!(
+        !contained.reading_order_preserved(),
+        "5..10 is inside 0..20"
+    );
+
+    // Reversed order was already caught.
+    let reversed = from_points(vec![point(5, 15, 1), point(0, 10, 2)]);
+    assert!(!reversed.reading_order_preserved());
+
+    // Identical ranges overlap completely.
+    let identical = from_points(vec![point(0, 10, 1), point(0, 10, 2)]);
+    assert!(!identical.reading_order_preserved());
+}
+
+#[test]
+fn a_malformed_range_fails_the_reading_order_check() {
+    // `start > end` is not a range at all.
+    assert!(!from_points(vec![point(10, 5, 1)]).reading_order_preserved());
+    assert!(!from_points(vec![point(10, 5, 1), point(20, 30, 2)]).reading_order_preserved());
+    assert!(!from_points(vec![point(0, 10, 1), point(30, 20, 2)]).reading_order_preserved());
+
+    // The source is 32 bytes in `from_points`, so a range past its end is not
+    // inside it, even when it moves forward.
+    assert!(!from_points(vec![point(0, 10, 1), point(30, 33, 2)]).reading_order_preserved());
+    assert!(!from_points(vec![point(0, 33, 1)]).reading_order_preserved());
+    // A range ending exactly at the last byte is inside the source.
+    assert!(from_points(vec![point(0, 10, 1), point(20, 32, 2)]).reading_order_preserved());
+}
+
+#[test]
+fn touching_ranges_preserve_the_reading_order() {
+    // Sentences are adjacent chunks: one ends exactly where the next starts.
+    let touching = from_points(vec![point(0, 10, 1), point(10, 20, 2)]);
+    assert!(touching.reading_order_preserved());
+
+    let gapped = from_points(vec![point(0, 10, 1), point(20, 30, 2)]);
+    assert!(gapped.reading_order_preserved());
+
+    // A zero-length point at the boundary touches without overlapping.
+    let empty_at_boundary = from_points(vec![point(0, 10, 1), point(10, 10, 2)]);
+    assert!(empty_at_boundary.reading_order_preserved());
+
+    assert!(from_points(Vec::new()).reading_order_preserved());
+    assert!(from_points(vec![point(4, 9, 1)]).reading_order_preserved());
+}

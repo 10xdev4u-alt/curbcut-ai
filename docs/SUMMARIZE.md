@@ -22,7 +22,10 @@ source without a model in the loop.
    be jumped back to.
 2. **Reading order is restored.** Candidates are ranked by score, but the emitted
    points are sorted by `start`, so the summary never reorders the document.
-   `Summary::reading_order_preserved` asserts the invariant.
+   `Summary::reading_order_preserved` asserts the invariant: every point is a
+   well-formed range inside the source (`start <= end <= source_len_bytes`), and
+   each point ends at or before the next one starts, so a pair that overlaps
+   while both edges move forward fails the check.
 3. **A near-duplicate is not a key point.** A candidate whose Jaccard word
    overlap with an already-selected point exceeds `MAX_REDUNDANCY` (0.8) is
    skipped. The comparison is against the selected points, in selection order.
