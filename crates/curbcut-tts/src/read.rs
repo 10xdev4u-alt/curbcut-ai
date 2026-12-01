@@ -218,6 +218,12 @@ impl ReadingCursor {
 
     /// Returns the next sentence and advances past it.
     ///
+    /// Offsets the caller supplied may land inside a multi-byte character,
+    /// because the cursor holds byte offsets and never the text. Such an offset
+    /// is snapped forward to the next character boundary: a start inside `é`
+    /// reads from the character after it, and an end inside one includes the
+    /// whole character.
+    ///
     /// Returns `None` when the target is exhausted, and moves to
     /// [`ReadState::Done`]. From any state other than [`ReadState::Reading`] it
     /// returns `None` without changing the position.
@@ -225,6 +231,7 @@ impl ReadingCursor {
         if !self.is_reading() {
             return None;
         }
+        self.snap_forward(text);
         if self.position >= self.limit {
             self.state = ReadState::Done;
             return None;
@@ -240,6 +247,20 @@ impl ReadingCursor {
             self.state = ReadState::Done;
         }
         Some(span)
+    }
+
+    /// Moves `position` and `limit` forward onto character boundaries.
+    ///
+    /// A boundary at or past the text's length is left alone, so a recorded
+    /// length longer than the supplied text still ends the read instead of
+    /// shortening the target.
+    fn snap_forward(&mut self, text: &str) {
+        while self.position < self.limit && !text.is_char_boundary(self.position) {
+            self.position += 1;
+        }
+        while self.limit < text.len() && !text.is_char_boundary(self.limit) {
+            self.limit += 1;
+        }
     }
 
     /// Stops reading, keeping the position.

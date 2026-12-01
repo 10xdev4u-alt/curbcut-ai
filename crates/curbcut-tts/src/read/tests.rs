@@ -319,3 +319,63 @@ fn a_span_contains_only_its_own_offsets() {
     assert!(!span.is_empty());
     assert!(TextSpan::new(4, 4).is_empty());
 }
+
+#[test]
+fn a_mid_character_offset_reads_from_the_next_boundary() {
+    // "éx." is four bytes; the first character is two, so offset 1 is inside
+    // it. The caller supplies byte offsets and the cursor keeps no text, so the
+    // read must snap forward rather than treat the failed slice as the end.
+    let text = "éx.";
+    let mut cursor = ReadingCursor::new(text.len());
+    cursor.from_here(1).expect("within the text");
+
+    assert_eq!(cursor.next_sentence(text), Some(TextSpan::new(2, 4)));
+    assert!(cursor.is_done());
+}
+
+#[test]
+fn a_mid_character_selection_start_reads_the_remainder() {
+    let text = "éx.";
+    let mut cursor = ReadingCursor::new(text.len());
+    cursor.select(TextSpan::new(1, 4)).expect("within the text");
+
+    assert_eq!(cursor.next_sentence(text), Some(TextSpan::new(2, 4)));
+}
+
+#[test]
+fn a_mid_character_offset_inside_a_four_byte_character() {
+    // "🙂 hi." is eight bytes; the emoji is four, so offset 1, 2, and 3 are
+    // all inside it.
+    let text = "🙂 hi.";
+    assert_eq!(text.len(), 8);
+    for offset in 1..4 {
+        let mut cursor = ReadingCursor::new(text.len());
+        cursor.from_here(offset).expect("within the text");
+        assert_eq!(
+            cursor.next_sentence(text),
+            Some(TextSpan::new(4, 8)),
+            "offset {offset} is inside the emoji"
+        );
+    }
+}
+
+#[test]
+fn a_mid_character_selection_end_includes_the_whole_character() {
+    // "aé" is three bytes; the selection ends inside é, so the read includes
+    // the character rather than stopping one byte short of it.
+    let text = "aé";
+    let mut cursor = ReadingCursor::new(text.len());
+    cursor.select(TextSpan::new(0, 2)).expect("within the text");
+
+    assert_eq!(cursor.next_sentence(text), Some(TextSpan::new(0, 3)));
+}
+
+#[test]
+fn a_mid_character_offset_with_nothing_left_is_done() {
+    let text = "é";
+    let mut cursor = ReadingCursor::new(text.len());
+    cursor.from_here(1).expect("within the text");
+
+    assert_eq!(cursor.next_sentence(text), None);
+    assert!(cursor.is_done());
+}
