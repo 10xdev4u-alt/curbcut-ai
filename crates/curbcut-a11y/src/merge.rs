@@ -611,18 +611,25 @@ impl MergeEngine {
             ));
         }
 
-        let mut text_source = SourceSet::EMPTY;
-        let text = match &a.text {
-            Some(_) => {
-                text_source.insert(Source::A11y);
-                a.text.clone()
-            }
-            None => {
-                text_source.insert(Source::Vision);
-                v.text.clone()
-            }
+        // A present-but-blank string is silence, not text: adapters commonly
+        // report `Some("")` for a node with no accessible name, and a blank
+        // detection has nothing to say either. The property's provenance
+        // carries the confidence of the pipeline that supplied the text, so a
+        // vision-sourced string cannot claim the a11y element's confidence.
+        let a_text = usable_text(a.text.as_deref());
+        let v_text = usable_text(v.text.as_deref());
+        let (text, text_provenance) = match (a_text, v_text) {
+            (Some(text), _) => (
+                Some(text.to_string()),
+                Provenance::new(Source::A11y, a.confidence),
+            ),
+            (None, Some(text)) => (
+                Some(text.to_string()),
+                Provenance::new(Source::Vision, v.confidence),
+            ),
+            (None, None) => (None, Provenance::default()),
         };
-        if let (Some(a_text), Some(v_text)) = (&a.text, &v.text) {
+        if let (Some(a_text), Some(v_text)) = (a_text, v_text) {
             if a_text != v_text {
                 conflicts.push(MergeConflict::new(
                     MergeProperty::Text,
@@ -631,14 +638,6 @@ impl MergeEngine {
                 ));
             }
         }
-        let text_provenance = if text.is_some() {
-            Provenance {
-                source: text_source,
-                confidence: a.confidence.max(v.confidence),
-            }
-        } else {
-            Provenance::default()
-        };
 
         let mut label_source = SourceSet::EMPTY;
         label_source.insert(Source::A11y);
@@ -791,6 +790,14 @@ fn semantic_only(element: &Element) -> MergedElement {
 }
 
 /// A provenance produced by both pipelines, at the higher confidence.
+/// Text a reader can use.
+///
+/// `None` when the text is absent or only whitespace: a blank accessible name
+/// is silence, and a blank detection has nothing to read.
+fn usable_text(text: Option<&str>) -> Option<&str> {
+    text.filter(|text| !text.trim().is_empty())
+}
+
 fn reconciled(a_confidence: f32, v_confidence: f32) -> Provenance {
     let mut source = SourceSet::EMPTY;
     source.insert(Source::A11y);

@@ -9,12 +9,19 @@ vision detections into one screen graph. `CC-030`.
    by IoU descending then a11y index then vision index, and taken greedily. Two
    runs over the same input produce the same graph.
 2. **A11y wins for name, role, and state.** Vision supplies text when a11y is
-   silent. When the two rects disagree the merged rect is the union.
+   silent, and a blank string counts as silent: adapters commonly report
+   `Some("")` for a node with no accessible name, and dropping the detector's
+   words would lose content the pipeline actually captured. When the two rects
+   disagree the merged rect is the union.
 3. **A disagreement is kept, not dropped.** A `MergeConflict` records both
    sides: role names, rectangles, or a content length and hash. No raw content
    is stored.
 4. **Every property has provenance.** `ProvenanceMap` records which pipelines
-   produced the rect, role, label, text, and state of a merged element.
+   produced the rect, role, label, text, and state of a merged element, and each
+   property's confidence is the confidence of the pipeline that supplied that
+   property — a vision-sourced text does not inherit the a11y element's
+   confidence. The element's own `confidence` is still the higher of the two,
+   because the element exists in both pipelines.
 
 ## Matching
 
@@ -41,7 +48,7 @@ For an accepted pair:
 | `rect` | a11y rect when IoU ≥ `rect_conflict_iou` (0.5), else the union | when IoU < 0.5 |
 | `role` | the a11y role | when both roles are known and differ |
 | `label` | the a11y label, if any | never |
-| `text` | the a11y text, else the vision text | when both are present and differ |
+| `text` | the a11y text when it has content, else the vision text; blank is absent | when both have content and differ |
 | `state` | the a11y state | never |
 
 The merged confidence is the higher of the two. `source` is `A11y | Vision`.
