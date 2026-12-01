@@ -11,17 +11,22 @@ vision detections into one screen graph. `CC-030`.
 2. **A11y wins for name, role, and state.** Vision supplies text when a11y is
    silent, and a blank string counts as silent: adapters commonly report
    `Some("")` for a node with no accessible name, and dropping the detector's
-   words would lose content the pipeline actually captured. When the two rects
-   disagree the merged rect is the union.
+   words would lose content the pipeline actually captured. Blank means no
+   visible character: an empty string, whitespace, or a zero-width or
+   formatting mark such as a soft hyphen on its own. A soft hyphen inside a
+   word leaves the letters visible, so that word is still text. The rule is the
+   same on every path — a matched pair, a vision-only node, and an a11y-only
+   node — so a whitespace-only string never becomes text in the graph. When the
+   two rects disagree the merged rect is the union.
 3. **A disagreement is kept, not dropped.** A `MergeConflict` records both
    sides: role names, rectangles, or a content length and hash. No raw content
    is stored.
 4. **Every property has provenance.** `ProvenanceMap` records which pipelines
    produced the rect, role, label, text, and state of a merged element, and each
    property's confidence is the confidence of the pipeline that supplied that
-   property — a vision-sourced text does not inherit the a11y element's
-   confidence. The element's own `confidence` is still the higher of the two,
-   because the element exists in both pipelines.
+   property, clamped to `0.0..=1.0` — a vision-sourced text does not inherit
+   the a11y element's confidence. The element's own `confidence` is still the
+   higher of the two, because the element exists in both pipelines.
 
 ## Matching
 
@@ -48,7 +53,7 @@ For an accepted pair:
 | `rect` | a11y rect when IoU ≥ `rect_conflict_iou` (0.5), else the union | when IoU < 0.5 |
 | `role` | the a11y role | when both roles are known and differ |
 | `label` | the a11y label, if any | never |
-| `text` | the a11y text when it has content, else the vision text; blank is absent | when both have content and differ |
+| `text` | the a11y text when it has a visible character, else the vision text; blank is absent | when both have visible text and differ |
 | `state` | the a11y state | never |
 
 The merged confidence is the higher of the two. `source` is `A11y | Vision`.

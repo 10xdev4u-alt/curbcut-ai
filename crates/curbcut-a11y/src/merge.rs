@@ -697,13 +697,9 @@ impl MergeEngine {
         let mut source = SourceSet::EMPTY;
         source.insert(Source::Vision);
 
-        let mut text_source = SourceSet::EMPTY;
-        text_source.insert(Source::Vision);
-        let text_provenance = if detection.text.is_some() {
-            Provenance {
-                source: text_source,
-                confidence: detection.confidence,
-            }
+        let text = usable_text(detection.text.as_deref());
+        let text_provenance = if text.is_some() {
+            Provenance::new(Source::Vision, detection.confidence)
         } else {
             Provenance::default()
         };
@@ -713,7 +709,7 @@ impl MergeEngine {
             rect: detection.rect,
             role: detection.role.clone(),
             label: None,
-            text: detection.text.clone(),
+            text: text.map(str::to_string),
             state: ElementState::enabled(),
             confidence: detection.confidence,
             source,
@@ -750,12 +746,11 @@ fn semantic_only(element: &Element) -> MergedElement {
 
     let mut merged = element.clone();
     merged.source = source;
+    let text = usable_text(element.text.as_deref());
+    merged.text = text.map(str::to_string);
 
-    let text_provenance = if merged.text.is_some() {
-        Provenance {
-            source: a11y_source,
-            confidence: merged.confidence,
-        }
+    let text_provenance = if text.is_some() {
+        Provenance::new(Source::A11y, element.confidence)
     } else {
         Provenance::default()
     };
@@ -789,15 +784,31 @@ fn semantic_only(element: &Element) -> MergedElement {
     )
 }
 
-/// A provenance produced by both pipelines, at the higher confidence.
 /// Text a reader can use.
 ///
-/// `None` when the text is absent or only whitespace: a blank accessible name
-/// is silence, and a blank detection has nothing to read.
+/// `None` when the text is absent or has no visible character: a blank
+/// accessible name is silence, and a blank detection has nothing to read. Both
+/// whitespace and an invisible format mark count as blank, because an adapter
+/// can report either for a node whose text renders as nothing.
 fn usable_text(text: Option<&str>) -> Option<&str> {
-    text.filter(|text| !text.trim().is_empty())
+    text.filter(|text| text.chars().any(is_visible))
 }
 
+/// Whether a character renders as something a reader can see.
+///
+/// Whitespace is not visible. Neither are the marks that only affect layout or
+/// encoding: a soft hyphen, a zero-width space, non-joiner, joiner, or word
+/// joiner, and a byte-order mark. A soft hyphen inside a word leaves the letters
+/// visible, so that word still counts as text.
+fn is_visible(character: char) -> bool {
+    !character.is_whitespace()
+        && !matches!(
+            character,
+            '\u{00ad}' | '\u{200b}' | '\u{200c}' | '\u{200d}' | '\u{2060}' | '\u{feff}'
+        )
+}
+
+/// A provenance produced by both pipelines, at the higher confidence.
 fn reconciled(a_confidence: f32, v_confidence: f32) -> Provenance {
     let mut source = SourceSet::EMPTY;
     source.insert(Source::A11y);
