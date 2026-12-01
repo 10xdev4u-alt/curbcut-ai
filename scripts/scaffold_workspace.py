@@ -351,10 +351,13 @@ CRATE_STATUS = {
         "change instantly under reduced motion, refuses decoration, and never\n"
         "allows a vestibular trigger. Large-target mode scales every target to\n"
         "a 60 px minimum, translates rather than crops at the maximum scale, and\n"
-        "keeps targets at least 8 px apart. See\n"
+        "keeps targets at least 8 px apart. Hit-testing returns the last painted\n"
+        "target that contains a delivered point, with half-open edges; the\n"
+        "platform still decides whether an event is delivered at all. See\n"
         "[`../../docs/FOCUS.md`](../../docs/FOCUS.md),\n"
-        "[`../../docs/ANIMATION.md`](../../docs/ANIMATION.md), and\n"
-        "[`../../docs/LARGE_TARGETS.md`](../../docs/LARGE_TARGETS.md)."
+        "[`../../docs/ANIMATION.md`](../../docs/ANIMATION.md),\n"
+        "[`../../docs/LARGE_TARGETS.md`](../../docs/LARGE_TARGETS.md), and\n"
+        "[`../../docs/HIT_TESTING.md`](../../docs/HIT_TESTING.md)."
     ),
     "curbcut-tts": (
         "The speech abstraction is implemented: `TtsEngine` is the adapter\n"
