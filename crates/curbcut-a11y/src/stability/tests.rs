@@ -37,6 +37,45 @@ fn the_config_is_clamped_and_mutable() {
 }
 
 #[test]
+fn a_nan_min_similarity_falls_back_to_the_default() {
+    // `f32::clamp` passes `NaN`, and a `NaN` threshold makes every
+    // `similarity >= threshold` test false, so the constructor and the setter
+    // must replace it.
+    let config = StabilityConfig::new(f32::NAN, 30, true, 400.0);
+    assert_eq!(config.min_similarity(), DEFAULT_MIN_SIMILARITY);
+    assert_eq!(
+        StabilityConfig::new(f32::INFINITY, 30, true, 400.0).min_similarity(),
+        1.0
+    );
+    assert_eq!(
+        StabilityConfig::new(-0.5, 30, true, 400.0).min_similarity(),
+        0.0
+    );
+    assert_eq!(
+        StabilityConfig::new(0.7, 30, true, 400.0).min_similarity(),
+        0.7
+    );
+
+    let mut config = StabilityConfig::default();
+    config.set_min_similarity(f32::NAN);
+    assert_eq!(config.min_similarity(), DEFAULT_MIN_SIMILARITY);
+    config.set_min_similarity(2.5);
+    assert_eq!(config.min_similarity(), 1.0);
+}
+
+#[test]
+fn a_nan_min_similarity_keeps_a_stable_identity() {
+    // An unchanged observation must keep its id. With a raw `NaN` threshold it
+    // would not, because every match score fails the comparison.
+    let config = StabilityConfig::new(f32::NAN, 30, true, 400.0);
+    let mut tracker = StabilityTracker::new(config);
+    let frame_one = tracker.update(1, &[obs("Save", 0, 0, 10, 10)]);
+    let frame_two = tracker.update(2, &[obs("Save", 0, 0, 10, 10)]);
+    assert_eq!(frame_one[0].stable_id(), frame_two[0].stable_id());
+    assert_eq!(tracker.track_count(), 1);
+}
+
+#[test]
 fn label_hashes_are_stable_and_distinct() {
     assert_eq!(label_hash("Save"), label_hash("Save"));
     assert_eq!(label_hash(""), label_hash(""));

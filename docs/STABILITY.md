@@ -28,7 +28,10 @@ max_scroll_jump)`. The defaults are:
 | `scroll_compensation` | `true` | Estimate and apply a scroll delta before matching. |
 | `max_scroll_jump` | `400.0` | Largest accepted scroll delta, in pixels. |
 
-`min_similarity` and `max_scroll_jump` are clamped on write.
+`min_similarity` and `max_scroll_jump` are clamped on write. A `NaN`
+`min_similarity` falls back to `0.3`, because a `NaN` threshold would make every
+match comparison false and give each observation a new id; a `NaN`
+`max_scroll_jump` becomes `0.0`.
 
 ## Match score
 

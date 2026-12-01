@@ -38,6 +38,9 @@ const BIG_COST: f32 = 1_000_000.0;
 /// How close two scroll deltas must be, in pixels, to count as agreeing.
 pub const SCROLL_CONSENSUS_TOLERANCE: f32 = 2.0;
 
+/// The default minimum match score.
+pub const DEFAULT_MIN_SIMILARITY: f32 = 0.3;
+
 /// Hashes a label so it can be compared without being stored.
 ///
 /// This is a non-cryptographic identity hash: stable for the same input, not a
@@ -60,6 +63,10 @@ pub struct StabilityConfig {
 
 impl StabilityConfig {
     /// Creates a config.
+    ///
+    /// `min_similarity` is clamped to `0.0..=1.0`, and `NaN` falls back to
+    /// [`DEFAULT_MIN_SIMILARITY`], because a `NaN` threshold would make every
+    /// match comparison false and give every observation a new id.
     pub fn new(
         min_similarity: f32,
         max_gap_frames: u64,
@@ -67,7 +74,7 @@ impl StabilityConfig {
         max_scroll_jump: f32,
     ) -> Self {
         Self {
-            min_similarity: min_similarity.clamp(0.0, 1.0),
+            min_similarity: clamp_similarity(min_similarity),
             max_gap_frames,
             scroll_compensation,
             max_scroll_jump: max_scroll_jump.max(0.0),
@@ -75,6 +82,9 @@ impl StabilityConfig {
     }
 
     /// The smallest match score that can pair a track with an observation.
+    ///
+    /// Always in `0.0..=1.0`; the constructor and setter map `NaN` to
+    /// [`DEFAULT_MIN_SIMILARITY`].
     pub fn min_similarity(&self) -> f32 {
         self.min_similarity
     }
@@ -95,8 +105,11 @@ impl StabilityConfig {
     }
 
     /// Sets the minimum match score.
+    ///
+    /// Clamped to `0.0..=1.0`; `NaN` falls back to
+    /// [`DEFAULT_MIN_SIMILARITY`].
     pub fn set_min_similarity(&mut self, min_similarity: f32) {
-        self.min_similarity = min_similarity.clamp(0.0, 1.0);
+        self.min_similarity = clamp_similarity(min_similarity);
     }
 
     /// Sets the gap limit.
@@ -115,9 +128,21 @@ impl StabilityConfig {
     }
 }
 
+/// Clamps a match threshold into `0.0..=1.0`, mapping `NaN` to the default.
+///
+/// `f32::clamp` passes `NaN` through because both comparisons are false, and a
+/// `NaN` threshold would make every `similarity >= threshold` test false.
+fn clamp_similarity(min_similarity: f32) -> f32 {
+    if min_similarity.is_nan() {
+        DEFAULT_MIN_SIMILARITY
+    } else {
+        min_similarity.clamp(0.0, 1.0)
+    }
+}
+
 impl Default for StabilityConfig {
     fn default() -> Self {
-        Self::new(0.3, 30, true, 400.0)
+        Self::new(DEFAULT_MIN_SIMILARITY, 30, true, 400.0)
     }
 }
 
