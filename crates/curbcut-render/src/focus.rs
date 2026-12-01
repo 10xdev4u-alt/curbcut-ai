@@ -222,11 +222,26 @@ impl FocusLens {
 
     /// The target centre: the pointer plus a lead in the direction of travel,
     /// clamped to the screen.
+    ///
+    /// `Rect::right` and `Rect::bottom` are exclusive, so the last point inside
+    /// the screen is one less than either edge. An empty axis has no inside
+    /// point; its maximum is the origin, which keeps `clamp` total instead of
+    /// passing it a range whose minimum is above its maximum.
     fn target_center(&self, pointer: Point, screen: Rect) -> Point {
         let (lead_x, lead_y) = self.lead_vector(pointer);
+        let max_x = if screen.width == 0 {
+            screen.x
+        } else {
+            screen.right() - 1
+        };
+        let max_y = if screen.height == 0 {
+            screen.y
+        } else {
+            screen.bottom() - 1
+        };
         Point::new(
-            (pointer.x + lead_x).clamp(screen.x, screen.right()),
-            (pointer.y + lead_y).clamp(screen.y, screen.bottom()),
+            (pointer.x + lead_x).clamp(screen.x, max_x),
+            (pointer.y + lead_y).clamp(screen.y, max_y),
         )
     }
 

@@ -142,6 +142,52 @@ fn a_move_inside_the_dead_zone_does_not_move_the_lens() {
 }
 
 #[test]
+fn the_lens_centre_never_leaves_the_screen() {
+    // First placement: no previous pointer, so no lead. A pointer past the
+    // bottom-right corner must still centre the lens on a screen pixel.
+    let screen = Rect::new(0, 0, 800, 600);
+    let mut lens = FocusLens::new(2.0, 64, 8, MotionMode::Full);
+
+    let centre = lens
+        .update(Point::new(1000, 1000), screen)
+        .expect("the lens is enabled");
+    assert!(
+        screen.contains(centre),
+        "the lens centre {centre:?} is outside {screen:?}"
+    );
+    assert_eq!(
+        centre,
+        Point::new(799, 599),
+        "the last point inside the screen"
+    );
+}
+
+#[test]
+fn a_single_pixel_screen_has_one_place_to_put_the_lens() {
+    let one = Rect::new(7, 9, 1, 1);
+    let mut lens = FocusLens::new(2.0, 64, 0, MotionMode::Full);
+
+    let centre = lens
+        .update(Point::new(1000, 1000), one)
+        .expect("the lens is enabled");
+    assert_eq!(centre, Point::new(7, 9));
+    assert!(one.contains(centre));
+}
+
+#[test]
+fn an_empty_screen_does_not_panic() {
+    // An empty axis has no inside point. The clamp must stay total instead of
+    // asking `i32::clamp` for a range whose minimum is above its maximum.
+    let empty = Rect::new(10, 20, 0, 0);
+    let mut lens = FocusLens::new(2.0, 64, 0, MotionMode::Full);
+
+    assert_eq!(
+        lens.update(Point::new(1000, 1000), empty),
+        Some(Point::new(10, 20))
+    );
+}
+
+#[test]
 fn the_lens_moves_smoothly_not_by_jumps() {
     let mut lens = FocusLens::new(2.0, 0, 0, MotionMode::Full);
     lens.update(Point::new(100, 100), wide_screen());
@@ -157,13 +203,13 @@ fn the_lens_moves_smoothly_not_by_jumps() {
 fn reduced_motion_hides_the_lens() {
     let mut lens = FocusLens::new(2.0, 10, 0, MotionMode::Reduced);
 
-    assert_eq!(lens.update(Point::new(100, 100), screen()), None);
+    assert_eq!(lens.update(Point::new(50, 50), screen()), None);
     assert_eq!(lens.center(), None);
 
     lens.set_motion(MotionMode::Full);
     assert_eq!(
-        lens.update(Point::new(100, 100), screen()),
-        Some(Point::new(100, 100))
+        lens.update(Point::new(50, 50), screen()),
+        Some(Point::new(50, 50))
     );
 }
 
