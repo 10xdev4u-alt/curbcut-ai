@@ -220,8 +220,14 @@ pub fn black_fraction(data: &[u8], config: &ProtectionConfig) -> f32 {
 }
 
 /// Whether one frame is a black frame.
+///
+/// The configuration is clamped first, so the same unusable `black_fraction`
+/// values [`ProtectionConfig::clamped`] rejects cannot invert the verdict: a
+/// fraction of zero does not call every frame black, and a fraction over one or
+/// `NaN` does not hide a black one.
 pub fn is_black_frame(data: &[u8], config: &ProtectionConfig) -> bool {
-    black_fraction(data, config) >= config.black_fraction
+    let config = config.clamped();
+    black_fraction(data, &config) >= config.black_fraction
 }
 
 /// Decides whether a captured frame may be analysed.

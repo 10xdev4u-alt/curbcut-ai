@@ -315,3 +315,64 @@ fn the_document_describes_the_fallback() {
     assert!(doc.contains("SecureDesktop"));
     assert!(!doc.contains(CANARY));
 }
+
+#[test]
+fn an_unusable_black_fraction_cannot_call_a_white_frame_black() {
+    let data = frame(&[(255, 255, 255); 64]);
+    // Each of these is replaced by the default when the config is clamped. If
+    // the raw value were used instead, the first two would call this frame
+    // black, because every measured fraction is at or above zero and negative
+    // values compare the same way.
+    for raw in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        let cfg = ProtectionConfig {
+            black_fraction: raw,
+            ..config()
+        };
+        assert!(
+            !is_black_frame(&data, &cfg),
+            "black_fraction {raw} called a white frame black"
+        );
+    }
+}
+
+#[test]
+fn an_unusable_black_fraction_cannot_hide_a_black_frame() {
+    let data = black_frame(64);
+    // Every sampled pixel is black, so the measured fraction is 1.0. A raw
+    // threshold above one, or NaN, would never be reached; the clamped one is.
+    for raw in [7.5, f32::NAN, f32::INFINITY] {
+        let cfg = ProtectionConfig {
+            black_fraction: raw,
+            ..config()
+        };
+        assert!(
+            is_black_frame(&data, &cfg),
+            "black_fraction {raw} hid a black frame"
+        );
+    }
+}
+
+#[test]
+fn a_usable_threshold_is_not_changed_by_the_clamp() {
+    let white = frame(&[(255, 255, 255); 64]);
+    let black = black_frame(64);
+    for threshold in [0.01_f32, 0.5, 0.98, 1.0] {
+        let cfg = ProtectionConfig {
+            black_fraction: threshold,
+            ..config()
+        };
+        assert_eq!(
+            cfg.clamped().black_fraction,
+            threshold,
+            "an in-range threshold must survive the clamp"
+        );
+        assert!(
+            is_black_frame(&black, &cfg),
+            "a black frame is black at {threshold}"
+        );
+        assert!(
+            !is_black_frame(&white, &cfg),
+            "a white frame is not black at {threshold}"
+        );
+    }
+}
