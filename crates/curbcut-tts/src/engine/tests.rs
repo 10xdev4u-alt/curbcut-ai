@@ -172,6 +172,131 @@ fn the_script_engine_synthesizes_a_handle() {
 }
 
 #[test]
+fn a_higher_rate_shortens_the_fallback() {
+    let engine = ScriptEngine::new();
+    let speech = utterance("one two three");
+
+    let slow = engine
+        .synthesize(&speech.clone().with_rate(0.5))
+        .expect("it synthesizes")
+        .duration_ms();
+    let normal = engine
+        .synthesize(&speech.clone().with_rate(1.0))
+        .expect("it synthesizes")
+        .duration_ms();
+    let fast = engine
+        .synthesize(&speech.clone().with_rate(2.0))
+        .expect("it synthesizes")
+        .duration_ms();
+
+    assert_eq!(slow, 480, "half rate doubles the 240 ms base");
+    assert_eq!(normal, 240, "120 ms plus 40 ms per word at 1.0");
+    assert_eq!(fast, 120, "double rate halves the 240 ms base");
+    assert!(slow > normal, "a slower rate takes longer");
+    assert!(normal > fast, "a faster rate takes less time");
+}
+
+#[test]
+fn the_fallback_rate_clamps_at_both_ends() {
+    let engine = ScriptEngine::new();
+    let speech = utterance("one two three");
+
+    let below = engine
+        .synthesize(&speech.clone().with_rate(0.1))
+        .expect("it synthesizes");
+    let floor = engine
+        .synthesize(&speech.clone().with_rate(0.5))
+        .expect("it synthesizes");
+    let ceiling = engine
+        .synthesize(&speech.clone().with_rate(2.0))
+        .expect("it synthesizes");
+    let above = engine
+        .synthesize(&speech.clone().with_rate(9.0))
+        .expect("it synthesizes");
+
+    assert_eq!(below.duration_ms(), floor.duration_ms());
+    assert_eq!(above.duration_ms(), ceiling.duration_ms());
+    assert_eq!(
+        floor.duration_ms(),
+        480,
+        "the slowest rate doubles the base"
+    );
+    assert_eq!(
+        ceiling.duration_ms(),
+        120,
+        "the fastest rate halves the base"
+    );
+}
+
+#[test]
+fn the_fallback_duration_counts_words_not_bytes() {
+    let engine = ScriptEngine::new();
+
+    let one = engine
+        .synthesize(&utterance("日本語"))
+        .expect("it synthesizes");
+    assert_eq!(
+        one.duration_ms(),
+        160,
+        "one word at 1.0, however many bytes"
+    );
+
+    let speech = utterance("héllo wörld 日本語");
+    assert!(speech.len_bytes() > 3, "the text really is multi-byte");
+    let three = engine.synthesize(&speech).expect("it synthesizes");
+    assert_eq!(
+        three.duration_ms(),
+        240,
+        "three words, whatever their bytes"
+    );
+}
+
+#[test]
+fn a_very_long_utterance_does_not_overflow() {
+    let engine = ScriptEngine::new();
+    let text = "word ".repeat(10_000);
+    let speech = utterance(&text);
+
+    let normal = engine.synthesize(&speech).expect("it synthesizes");
+    assert_eq!(
+        normal.duration_ms(),
+        400_120,
+        "120 ms plus 40 ms for 10 000 words"
+    );
+
+    let fast = engine
+        .synthesize(&speech.clone().with_rate(2.0))
+        .expect("it synthesizes");
+    assert_eq!(fast.duration_ms(), 200_060);
+}
+
+#[test]
+fn an_utterance_with_no_words_keeps_the_lead_in() {
+    assert_eq!(fallback_duration_ms(0, 1.0), 120, "the base with no words");
+    assert_eq!(fallback_duration_ms(0, 0.5), 240);
+    assert_eq!(fallback_duration_ms(0, 2.0), 60);
+}
+
+#[test]
+fn a_saturated_word_count_clamps_instead_of_overflowing() {
+    for rate in [0.5, 1.0, 2.0] {
+        let duration = fallback_duration_ms(u64::MAX, rate);
+        assert!(duration > 0, "saturation still yields a duration");
+    }
+
+    assert_eq!(fallback_duration_ms(u64::MAX, 0.5), u64::MAX / 500);
+    assert_eq!(fallback_duration_ms(u64::MAX, 1.0), u64::MAX / 1_000);
+    assert_eq!(fallback_duration_ms(u64::MAX, 2.0), u64::MAX / 2_000);
+}
+
+#[test]
+fn a_non_finite_rate_does_not_panic() {
+    for rate in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        assert!(fallback_duration_ms(3, rate) > 0);
+    }
+}
+
+#[test]
 fn an_empty_chain_has_no_engine() {
     let chain = FallbackChain::new(Vec::new());
     assert_eq!(chain.engine_count(), 0);
