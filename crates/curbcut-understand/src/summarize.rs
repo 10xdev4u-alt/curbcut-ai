@@ -257,10 +257,13 @@ impl Summary {
     }
 
     /// Whether the points are in ascending source order with no overlap.
+    ///
+    /// Each point must end at or before the next one starts, so touching
+    /// ranges are fine and overlapping ones are not.
     pub fn reading_order_preserved(&self) -> bool {
         self.points
             .windows(2)
-            .all(|pair| pair[0].start <= pair[1].start && pair[0].end <= pair[1].end)
+            .all(|pair| pair[0].start <= pair[1].start && pair[0].end <= pair[1].start)
     }
 
     /// Every citation, in reading order.
