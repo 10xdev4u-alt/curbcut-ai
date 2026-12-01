@@ -114,10 +114,54 @@ fn negations_are_extracted_on_word_boundaries() {
     );
     assert_eq!(
         extract_negations("No one is here."),
-        vec!["no".to_string(), "no one".to_string()]
+        vec!["no one".to_string()],
+        "a phrase is one negation, not the phrase plus its first word"
     );
     assert!(extract_negations("Please note the total.").is_empty());
     assert!(!extract_negations("Nothing is impossible.").is_empty());
+}
+
+#[test]
+fn a_negation_phrase_is_counted_once() {
+    // The phrase consumes the words it spans, so "no" is not counted again.
+    assert_eq!(
+        extract_negations("No one was hurt."),
+        vec!["no one".to_string()]
+    );
+    // A phrase only matches whole words: it does not reach into "ones" or
+    // across "one's", where the only negation is "no".
+    assert_eq!(
+        extract_negations("There are no ones left."),
+        vec!["no".to_string()]
+    );
+    assert_eq!(
+        extract_negations("No one's notes were left."),
+        vec!["no".to_string()]
+    );
+    // Any whitespace between the words of a phrase matches.
+    assert_eq!(extract_negations("no\tone"), vec!["no one".to_string()]);
+    assert_eq!(
+        extract_negations("No one\nsaw no one."),
+        vec!["no one".to_string(), "no one".to_string()]
+    );
+}
+
+#[test]
+fn a_negation_phrase_that_is_kept_is_not_rejected() {
+    let checker = MeaningChecker::new();
+
+    // Both sentences carry one negation, "no".
+    assert!(checker
+        .check("No one's notes were left.", "No notes were left.")
+        .is_preserved());
+
+    // The phrase itself is still one fact, so dropping it is one missing
+    // negation, not two.
+    let decision = checker.check("No one was hurt.", "Someone was hurt.");
+    assert!(decision.is_rejected());
+    let report = decision.report().expect("rejected");
+    assert_eq!(report.missing().negations, 1);
+    assert_eq!(report.original().negations, 1);
 }
 
 #[test]

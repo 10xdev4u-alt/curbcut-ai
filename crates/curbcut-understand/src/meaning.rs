@@ -665,23 +665,49 @@ fn normalize_number(token: &str) -> String {
 }
 
 /// Extracts negation words and phrases in text order.
+///
+/// A phrase is matched as a sequence of whole words and consumes them, so
+/// `no one` is one negation and does not also count its `no`. Matching whole
+/// words keeps `no` in `no ones` and in `no one's` as a single negation, and
+/// lets any whitespace stand between a phrase's words.
 pub fn extract_negations(text: &str) -> Vec<String> {
     let normalized = normalize_apostrophes(text);
     let lower = normalized.to_lowercase();
+    let tokens: Vec<&str> = words(&lower).collect();
     let mut found = Vec::new();
-    for word in words(&lower) {
-        if NEGATIONS.contains(&word) {
-            found.push((*word).to_string());
-        }
-    }
-    for phrase in NEGATIONS {
-        if phrase.contains(' ') {
-            for _ in 0..lower.matches(phrase).count() {
-                found.push((*phrase).to_string());
+    let mut index = 0;
+    while index < tokens.len() {
+        let mut phrase: Option<&str> = None;
+        for entry in NEGATIONS {
+            if entry.contains(' ')
+                && phrase_matches_at(&tokens, index, entry)
+                && phrase.is_none_or(|best| entry.len() > best.len())
+            {
+                phrase = Some(entry);
             }
         }
+        if let Some(phrase) = phrase {
+            found.push(phrase.to_string());
+            index += phrase.split(' ').count();
+            continue;
+        }
+        let token = tokens[index];
+        if NEGATIONS.contains(&token) {
+            found.push(token.to_string());
+        }
+        index += 1;
     }
     found
+}
+
+/// Whether `phrase` occupies the tokens starting at `index`.
+fn phrase_matches_at(tokens: &[&str], index: usize, phrase: &str) -> bool {
+    let parts: Vec<&str> = phrase.split(' ').collect();
+    index + parts.len() <= tokens.len()
+        && parts
+            .iter()
+            .enumerate()
+            .all(|(offset, part)| tokens[index + offset] == *part)
 }
 
 /// Replaces a typographic apostrophe with the ASCII apostrophe, but only when

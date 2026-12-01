@@ -48,7 +48,9 @@ underscores, decimal points, and a trailing `%`. `normalize_number` removes
 
 Both are matched case-insensitively on word boundaries, so `not` matches
 "do not" but not "note", and `more` does not match "moreover". A phrase such as
-`no one` matches as a phrase.
+`no one` matches as a sequence of whole words, so any whitespace can separate
+its words, and it is counted once: its first word is not counted again, and the
+`no` in `no ones` or `no one's` stays a single negation.
 
 A typographic apostrophe (`U+2019`, `U+2018`, `U+02BC`) is read as `'` when it
 sits between two letters or digits, so `can’t` is the same negation as `can't`.
