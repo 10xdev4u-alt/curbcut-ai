@@ -375,17 +375,45 @@ impl From<Source> for SourceSet {
 pub struct Provenance {
     /// Which pipelines produced this value.
     pub source: SourceSet,
-    /// Confidence in `0.0..=1.0`.
+    /// Confidence in `0.0..=1.0` when built through a constructor.
+    ///
+    /// [`Provenance::new`] and [`Provenance::from_sources`] enforce the range
+    /// for every `f32`: a finite value is clamped, and `NaN` becomes `0.0` so a
+    /// missing confidence never reads as a trusted one. The field is public, so
+    /// a struct literal can still hold an out-of-range value.
     pub confidence: f32,
 }
 
 impl Provenance {
-    /// Creates a provenance value, clamping confidence.
+    /// Creates a provenance value from one source, clamping confidence.
+    ///
+    /// `NaN` becomes `0.0`; `±inf` and any finite out-of-range value clamp to
+    /// the nearest bound.
     pub fn new(source: Source, confidence: f32) -> Self {
+        Self::from_sources(SourceSet::from(source), confidence)
+    }
+
+    /// Creates a provenance value from several sources, clamping confidence.
+    ///
+    /// Same range rule as [`Provenance::new`]. A property produced by both
+    /// pipelines uses this form.
+    pub fn from_sources(source: SourceSet, confidence: f32) -> Self {
         Self {
-            source: SourceSet::from(source),
-            confidence: confidence.clamp(0.0, 1.0),
+            source,
+            confidence: clamp_confidence(confidence),
         }
+    }
+}
+
+/// Clamps a confidence into `0.0..=1.0`, mapping `NaN` to `0.0`.
+///
+/// `f32::clamp` passes `NaN` through because both of its comparisons are false,
+/// so the non-finite case is handled here.
+fn clamp_confidence(confidence: f32) -> f32 {
+    if confidence.is_nan() {
+        0.0
+    } else {
+        confidence.clamp(0.0, 1.0)
     }
 }
 
@@ -1069,5 +1097,31 @@ mod tests {
         g.elements.push(e.clone());
         g.elements.push(e);
         assert!(g.validate().is_err());
+    }
+
+    #[test]
+    fn provenance_confidence_is_total() {
+        // `f32::clamp` alone passes `NaN` through, so the constructor must
+        // handle it. Every other input keeps the documented clamp.
+        assert_eq!(Provenance::new(Source::A11y, f32::NAN).confidence, 0.0);
+        assert_eq!(Provenance::new(Source::A11y, f32::INFINITY).confidence, 1.0);
+        assert_eq!(
+            Provenance::new(Source::A11y, f32::NEG_INFINITY).confidence,
+            0.0
+        );
+        assert_eq!(Provenance::new(Source::A11y, 1.5).confidence, 1.0);
+        assert_eq!(Provenance::new(Source::A11y, -0.5).confidence, 0.0);
+        assert_eq!(Provenance::new(Source::A11y, 0.7).confidence, 0.7);
+    }
+
+    #[test]
+    fn provenance_from_sources_clamps_both_sources() {
+        let mut both = SourceSet::EMPTY;
+        both.insert(Source::A11y);
+        both.insert(Source::Vision);
+        let provenance = Provenance::from_sources(both, f32::NAN);
+        assert_eq!(provenance.source, both);
+        assert_eq!(provenance.confidence, 0.0);
+        assert_eq!(Provenance::from_sources(both, 2.5).confidence, 1.0);
     }
 }
