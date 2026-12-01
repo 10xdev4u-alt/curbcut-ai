@@ -443,3 +443,24 @@ fn a_number_group_is_not_broken_by_non_ascii_whitespace() {
     let chunks = split_clauses(source, 0, source.len(), 0);
     assert_eq!(texts(&chunks, source), vec![source]);
 }
+
+#[test]
+fn an_initialism_survives_non_ascii_whitespace() {
+    // The closing period of `U.S.` is not the end of the sentence when a
+    // capital word follows, and the gap between them may be any whitespace.
+    let source = "The U.S.\u{00A0}President spoke today. It was brief.";
+    let chunks = chunk_text(source);
+    assert_eq!(
+        texts(&chunks, source),
+        vec!["The U.S.\u{00A0}President spoke today.", "It was brief."]
+    );
+}
+
+#[test]
+fn a_whitespace_only_range_has_no_clause() {
+    // A chunk never consists of whitespace, so a no-break space alone is not a
+    // clause.
+    assert!(split_clauses("\u{00A0}", 0, 2, 0).is_empty());
+    assert!(split_clauses("\u{3000}", 0, 3, 0).is_empty());
+    assert!(chunk_text("\u{00A0}").is_empty());
+}
