@@ -59,8 +59,11 @@ The cursor holds byte offsets and never the text, so an adapter can hand it an
 offset that lands inside a multi-byte character. That offset is snapped forward
 to the next character boundary rather than treated as the end of the text: a
 start inside `é` reads from the character after it, and an end inside one
-includes the whole character. The state is `Done` only when the cursor really
-reached its limit.
+includes the whole character. The state is `Done` when the snapped cursor
+reaches its limit, and also when the supplied text ends before the recorded
+length or the snapped range is not a valid slice; neither case is a silent
+mid-character failure. Neither snap reads past the supplied text or the
+recorded length, so a start outside either costs one lookup rather than a scan.
 
 `restart` returns to the origin of the current target. `select` after a stop
 replaces the target, which is how a new selection takes over from a paused read.

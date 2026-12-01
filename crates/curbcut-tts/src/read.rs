@@ -224,9 +224,10 @@ impl ReadingCursor {
     /// reads from the character after it, and an end inside one includes the
     /// whole character.
     ///
-    /// Returns `None` when the target is exhausted, and moves to
-    /// [`ReadState::Done`]. From any state other than [`ReadState::Reading`] it
-    /// returns `None` without changing the position.
+    /// Returns `None` when the target is exhausted or the supplied text ends
+    /// before the recorded length, and moves to [`ReadState::Done`]. From any
+    /// state other than [`ReadState::Reading`] it returns `None` without
+    /// changing the position.
     pub fn next_sentence(&mut self, text: &str) -> Option<TextSpan> {
         if !self.is_reading() {
             return None;
@@ -251,14 +252,20 @@ impl ReadingCursor {
 
     /// Moves `position` and `limit` forward onto character boundaries.
     ///
-    /// A boundary at or past the text's length is left alone, so a recorded
-    /// length longer than the supplied text still ends the read instead of
-    /// shortening the target.
+    /// Neither loop scans past the supplied text or the recorded length. An
+    /// offset at or past them is left alone, so a recorded length longer than
+    /// the supplied text still ends the read through the failed slice instead
+    /// of being shortened here, and a start outside the text costs one lookup
+    /// rather than a walk through the gap.
     fn snap_forward(&mut self, text: &str) {
-        while self.position < self.limit && !text.is_char_boundary(self.position) {
+        while self.position < self.limit
+            && self.position < text.len()
+            && !text.is_char_boundary(self.position)
+        {
             self.position += 1;
         }
-        while self.limit < text.len() && !text.is_char_boundary(self.limit) {
+        let max_limit = text.len().min(self.total);
+        while self.limit < max_limit && !text.is_char_boundary(self.limit) {
             self.limit += 1;
         }
     }

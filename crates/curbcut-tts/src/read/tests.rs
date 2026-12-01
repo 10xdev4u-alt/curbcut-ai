@@ -379,3 +379,31 @@ fn a_mid_character_offset_with_nothing_left_is_done() {
     assert_eq!(cursor.next_sentence(text), None);
     assert!(cursor.is_done());
 }
+
+#[test]
+fn a_start_past_the_text_ends_the_read_without_scanning_the_gap() {
+    // The recorded length is longer than the supplied text, and the start is
+    // past the text too. The read ends because the slice is not valid; the
+    // cursor does not walk the gap byte by byte.
+    let mut cursor = ReadingCursor::new(10);
+    cursor.from_here(7).expect("within the recorded length");
+
+    assert_eq!(cursor.next_sentence("abc"), None);
+    assert!(cursor.is_done());
+    assert_eq!(cursor.position(), 7, "the gap is not scanned");
+}
+
+#[test]
+fn a_limit_past_the_recorded_length_is_not_read() {
+    // The supplied text is longer than the recorded length, and the selection
+    // ends inside a character of it. Snapping the end must not extend the
+    // read past the recorded length.
+    let mut cursor = ReadingCursor::new(1);
+    cursor
+        .select(TextSpan::new(0, 1))
+        .expect("within the recorded length");
+
+    assert_eq!(cursor.next_sentence("é"), None);
+    assert!(cursor.is_done());
+    assert_eq!(cursor.limit(), 1);
+}
