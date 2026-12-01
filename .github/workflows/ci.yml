@@ -235,6 +235,10 @@ jobs:
         run: python3 scripts/validate_retention.py --self-test
       - name: Check the retention decisions and their consumers
         run: python3 scripts/validate_retention.py
+      - name: Self-test the encryption-claims validator
+        run: python3 scripts/validate_encryption_claims.py --self-test
+      - name: Check the at-rest encryption claims
+        run: python3 scripts/validate_encryption_claims.py
       - name: Self-test the voice-path validator
         run: python3 scripts/validate_voice_pipeline.py --self-test
       - name: Check the voice path and its cross-references

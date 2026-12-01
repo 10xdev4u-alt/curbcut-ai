@@ -16,7 +16,7 @@ It is not a screen reader. It is not a browser extension. It is a **curb cut**: 
 - **Protect attention.** Dim everything except the active task. Stop carousels and autoplay. Collapse notifications. Add a reading ruler and a focus lens.
 - **Read aloud.** Hover any element and hear it. Follow along with karaoke highlighting. Control it all by voice or keyboard.
 - **Remember for you.** Keep the steps of a task visible. Don't rely on memory. Offer undo and confirmation for irreversible actions.
-- **Stay yours.** All inference is local. Profiles, app layouts, and preferences live in an encrypted local store. No account. No telemetry by default.
+- **Stay yours.** All inference is local. Profiles, app layouts, and preferences live in a local in-memory store today; encryption at rest is specified but not implemented (F-01/CC-093). No account. No telemetry by default.
 
 ---
 
@@ -186,6 +186,7 @@ scripts/
   validate_telemetry_retention.py Checks the never-stored rule and its summaries
   validate_hashes.py         Checks the hash statement and its cross-references
   validate_security_table.py Checks the tested-guarantees table stays finite and accurate
+  validate_encryption_claims.py Checks the docs do not promise at-rest encryption
   sbom.py                    Generates the SBOM and an unsigned attestation placeholder
   validate_supply_chain.py   Checks release prerequisites and supply-chain claims
   validate_reproducibility.py Checks the two-build record and its honest limit

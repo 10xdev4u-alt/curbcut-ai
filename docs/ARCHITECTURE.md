@@ -13,7 +13,7 @@
 | Frontend | Svelte 5 + TypeScript | Small runtime, fine-grained reactivity, good for a transient overlay. |
 | Inference | ONNX Runtime via `ort` | Cross-platform, CoreML/DirectML/QNN/XNNPACK, quantized models. |
 | Training | Python + PyTorch | Model iteration; exports to ONNX. Not shipped to users. |
-| Storage | SQLite (via `sqlx` or `rusqlite`), encrypted with SQLCipher/Stronghold | Local, robust, queryable, encryptable. |
+| Storage | SQLite (via `sqlx` or `rusqlite`), encrypted with SQLCipher/Stronghold (planned; F-01/CC-093) | Local, robust, queryable, encryptable. |
 | Messaging | In-process event bus (tokio broadcast + typed channels); IPC via Tauri commands/events | Typed, testable, no serialization surprises. |
 | Config | Versioned TOML + SQLite overrides | Human-readable defaults, user overrides in DB. |
 | Updates | Tauri updater, signed, reproducible | Supply-chain safety. |
@@ -74,7 +74,7 @@ crates/
   curbcut-render/       Overlay renderer (Tauri), interaction, animations
   curbcut-tts/          Piper/espeak, audio focus, voice commands
   curbcut-input/        Global shortcuts, hover/click routing, switch access
-  curbcut-store/        SQLite schema, migrations, repositories, encryption, plan cache
+  curbcut-store/        In-memory maps and plan cache (SQLite, migrations, encryption planned; F-01/CC-093)
   curbcut-telemetry/    Opt-in, anonymized, local-only metrics
   curbcut-cli/          Headless control, benchmark, debug dump
   curbcut-app/          Tauri app shell + Svelte frontend
@@ -935,10 +935,10 @@ resolves.
 | --- | --- | --- | --- |
 | Frames | RAM ring buffer | mlock where possible | 2 seconds |
 | Element graph | RAM | n/a | session |
-| Text/OCR | RAM + model cache | encrypted DB | until cache eviction |
-| Profiles/settings | SQLite | SQLCipher | until deleted |
-| App layouts | SQLite | SQLCipher | until deleted |
-| Learned simplifications | SQLite | SQLCipher | until deleted |
+| Text/OCR | RAM + model cache | none today; cache encryption planned (F-01, CC-093) | until cache eviction |
+| Profiles/settings | SQLite (planned) | SQLCipher planned (F-01, CC-093) | until deleted |
+| App layouts | SQLite (planned) | SQLCipher planned (F-01, CC-093) | until deleted |
+| Learned simplifications | SQLite (planned) | SQLCipher planned (F-01, CC-093) | until deleted |
 | Logs | stderr/caller sink today; disk planned | redacted | 7-days planned target, not enforced; see [DATA_INVENTORY.md](DATA_INVENTORY.md) §Retention decisions |
 | Telemetry | RAM only | n/a | never-stored (opt-in export) |
 
