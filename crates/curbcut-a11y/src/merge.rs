@@ -661,23 +661,13 @@ impl MergeEngine {
             }
         }
 
-        let mut label_source = SourceSet::EMPTY;
-        label_source.insert(Source::A11y);
         let label_provenance = if a.label.is_some() {
-            Provenance {
-                source: label_source,
-                confidence: a.confidence,
-            }
+            Provenance::new(Source::A11y, a.confidence)
         } else {
             Provenance::default()
         };
 
-        let mut state_source = SourceSet::EMPTY;
-        state_source.insert(Source::A11y);
-        let state_provenance = Provenance {
-            source: state_source,
-            confidence: a.confidence,
-        };
+        let state_provenance = Provenance::new(Source::A11y, a.confidence);
 
         let element = Element {
             id: a.id,
@@ -762,8 +752,6 @@ impl Default for MergeEngine {
 fn semantic_only(element: &Element) -> MergedElement {
     let mut source = SourceSet::EMPTY;
     source.insert(Source::A11y);
-    let mut a11y_source = SourceSet::EMPTY;
-    a11y_source.insert(Source::A11y);
 
     let mut merged = element.clone();
     merged.source = source;
@@ -779,27 +767,15 @@ fn semantic_only(element: &Element) -> MergedElement {
     MergedElement::new(
         merged,
         ProvenanceMap {
-            rect: Provenance {
-                source: a11y_source,
-                confidence: element.confidence,
-            },
-            role: Provenance {
-                source: a11y_source,
-                confidence: element.confidence,
-            },
+            rect: Provenance::new(Source::A11y, element.confidence),
+            role: Provenance::new(Source::A11y, element.confidence),
             label: if element.label.is_some() {
-                Provenance {
-                    source: a11y_source,
-                    confidence: element.confidence,
-                }
+                Provenance::new(Source::A11y, element.confidence)
             } else {
                 Provenance::default()
             },
             text: text_provenance,
-            state: Provenance {
-                source: a11y_source,
-                confidence: element.confidence,
-            },
+            state: Provenance::new(Source::A11y, element.confidence),
         },
         Vec::new(),
     )
@@ -834,10 +810,7 @@ fn reconciled(a_confidence: f32, v_confidence: f32) -> Provenance {
     let mut source = SourceSet::EMPTY;
     source.insert(Source::A11y);
     source.insert(Source::Vision);
-    Provenance {
-        source,
-        confidence: a_confidence.max(v_confidence),
-    }
+    Provenance::from_sources(source, a_confidence.max(v_confidence))
 }
 
 #[cfg(test)]

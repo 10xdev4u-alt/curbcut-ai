@@ -177,6 +177,89 @@ fn a_role_conflict_bounds_the_role_confidence() {
 }
 
 #[test]
+fn a_matched_pair_bounds_every_property_confidence() {
+    // Every property goes through a constructor that enforces the documented
+    // `0.0..=1.0` range, so an out-of-range element confidence cannot leak
+    // into a provenance value.
+    let engine = MergeEngine::default();
+    let mut a = element(1, 0, 0, 100, 100, Role::Button);
+    a.confidence = 1.5;
+    a.label = Some("Save".to_string());
+    a.text = Some("Save".to_string());
+    let v = VisionDetection::new(Rect::new(0, 0, 100, 100), Role::Button, 0.2).with_text("Save");
+    let report = engine.merge(app(), &[a], &[v]);
+    let merged = &report.elements()[0];
+    let provenance = merged.provenance();
+    for (name, confidence) in [
+        ("rect", provenance.rect.confidence),
+        ("role", provenance.role.confidence),
+        ("label", provenance.label.confidence),
+        ("text", provenance.text.confidence),
+        ("state", provenance.state.confidence),
+    ] {
+        assert_eq!(confidence, 1.0, "{name} confidence was {confidence}");
+    }
+    // The element's own confidence is not a provenance value: it stays the
+    // higher of the two pipelines' raw figures.
+    assert_eq!(merged.element().confidence, 1.5);
+}
+
+#[test]
+fn an_a11y_only_element_bounds_every_property_confidence() {
+    let engine = MergeEngine::default();
+    let mut a = element(1, 0, 0, 10, 10, Role::TextField);
+    a.confidence = -1.0;
+    a.label = Some("Name".to_string());
+    a.text = Some("Name".to_string());
+    let report = engine.merge(app(), &[a], &[]);
+    let merged = &report.elements()[0];
+    let provenance = merged.provenance();
+    for (name, confidence) in [
+        ("rect", provenance.rect.confidence),
+        ("role", provenance.role.confidence),
+        ("label", provenance.label.confidence),
+        ("text", provenance.text.confidence),
+        ("state", provenance.state.confidence),
+    ] {
+        assert_eq!(confidence, 0.0, "{name} confidence was {confidence}");
+    }
+    assert_eq!(merged.element().confidence, -1.0);
+}
+
+#[test]
+fn a_vision_only_nan_confidence_bounds_every_property() {
+    let engine = MergeEngine::default();
+    let v = VisionDetection::new(Rect::new(0, 0, 40, 20), Role::Link, f32::NAN).with_text("Home");
+    assert!(v.confidence().is_nan());
+    let report = engine.merge(app(), &[], std::slice::from_ref(&v));
+    let merged = &report.elements()[0];
+    let provenance = merged.provenance();
+    for (name, confidence) in [
+        ("rect", provenance.rect.confidence),
+        ("role", provenance.role.confidence),
+        ("text", provenance.text.confidence),
+    ] {
+        assert_eq!(confidence, 0.0, "{name} confidence was {confidence}");
+    }
+    // The detector's raw confidence stays on the element, as documented.
+    assert!(merged.element().confidence.is_nan());
+}
+
+#[test]
+fn a_reconciled_rect_bounds_a_nan_confidence() {
+    // A 0.4 IoU matches but is below the 0.5 conflict threshold, so the rect
+    // comes from `reconciled`, which must clamp too.
+    let engine = MergeEngine::default();
+    let mut a = element(1, 0, 0, 100, 100, Role::Button);
+    a.confidence = f32::NAN;
+    let v = VisionDetection::new(Rect::new(0, 0, 40, 100), Role::Button, f32::NAN);
+    let report = engine.merge(app(), &[a], std::slice::from_ref(&v));
+    let merged = &report.elements()[0];
+    assert_eq!(report.conflicts(), 1);
+    assert_eq!(merged.provenance().rect.confidence, 0.0);
+}
+
+#[test]
 fn disagreeing_rects_are_unioned_and_flagged() {
     let engine = MergeEngine::default();
     let a = element(1, 0, 0, 100, 100, Role::Button);
