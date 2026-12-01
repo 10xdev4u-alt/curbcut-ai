@@ -279,7 +279,13 @@ impl Report {
         }
     }
 
-    /// Every entry, oldest first.
+    /// Every entry, grouped by action in the order each action first appeared.
+    ///
+    /// The action log is walked first, so a log action comes before an action
+    /// that only the provenance panel recorded. The entries are **not** sorted
+    /// by time: `changed_at_ms` orders nothing, because a log record carries no
+    /// timestamp at all. Within one action, the occurrences pair up in the
+    /// order each source recorded them.
     pub fn entries(&self) -> &[ReportEntry] {
         &self.entries
     }

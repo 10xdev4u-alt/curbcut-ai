@@ -69,6 +69,9 @@ fn the_documented_rules_match_the_docs() {
         "redacted",
         "content",
         "action log",
+        "order",
+        "sorted by time",
+        "time not recorded",
     ] {
         assert!(
             doc.contains(word),
@@ -425,6 +428,34 @@ fn an_empty_report_is_explained_and_still_measures_its_boilerplate() {
         "the header alone is measurable text"
     );
     assert!(report.is_readable_at(12.0));
+}
+
+#[test]
+fn a_panel_only_entry_keeps_its_place_even_with_an_earlier_time() {
+    let log = log(&[("read", "long", Outcome::Applied)]);
+    let panel = panel(&[
+        ("dim", "bright", OriginalValue::None, 5),
+        ("read", "long", OriginalValue::None, 900),
+    ]);
+    let report = Report::from_sources(&log, &panel, &[], 1_000);
+
+    let actions: Vec<&ActionId> = report.entries().iter().map(ReportEntry::action).collect();
+    assert_eq!(actions, vec![&action("read"), &action("dim")]);
+    // The panel's earlier timestamp does not reorder the report: `dim` keeps
+    // its place after `read`, and the entry still reports its own time.
+    assert_eq!(report.entries()[1].changed_at_ms(), Some(5));
+    assert!(report.entries()[1].explanation().contains("When: 5 ms"));
+    // The export states the order rule instead of implying a chronology: the
+    // numbered list follows entry order, so the panel-only action is second.
+    let text = report.to_plain_text();
+    let second = text
+        .lines()
+        .find(|line| line.starts_with("2. "))
+        .expect("a second numbered entry");
+    assert!(
+        second.contains("outcome of the dim action was not recorded"),
+        "{second}"
+    );
 }
 
 #[test]
