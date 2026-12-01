@@ -13,6 +13,11 @@
 //!   a short capitalised word followed by a single letter and a period may be
 //!   kept in one chunk rather than split.
 //!
+//! Whitespace means Unicode whitespace throughout: trimming, the space that
+//! separates sentences, and the space that breaks a clause. A no-break space
+//! from a word processor is a space, not content, so it never ends a chunk and
+//! a sentence after it still starts a chunk.
+//!
 //! [`split_clauses`] cuts a sentence into clauses. The module reads text the
 //! caller passes and never logs it. See
 //! [`../../../docs/TEXT_CHUNKING.md`](../../../docs/TEXT_CHUNKING.md).
@@ -182,9 +187,11 @@ pub fn chunk_text(source: &str) -> Vec<TextChunk> {
 
 /// Splits the byte range `start..end` of `source` into clauses.
 ///
-/// Ids continue from `first_id`. A clause break needs a following space, so a
-/// comma inside `1,000` or a colon inside `12:30` does not split. Returns no
-/// clauses when `start..end` is not a valid range on char boundaries.
+/// Ids continue from `first_id`. A clause break needs whitespace after the
+/// punctuation, so a comma inside `1,000` or a colon inside `12:30` does not
+/// split; whitespace is the Unicode definition, so a no-break space counts.
+/// Returns no clauses when `start..end` is not a valid range on char
+/// boundaries.
 pub fn split_clauses(source: &str, start: usize, end: usize, first_id: u64) -> Vec<TextChunk> {
     let Some(text) = source.get(start..end) else {
         return Vec::new();
@@ -197,9 +204,11 @@ pub fn split_clauses(source: &str, start: usize, end: usize, first_id: u64) -> V
     while index < bytes.len() {
         let byte = bytes[index];
         if matches!(byte, b',' | b';' | b':')
-            && index + 1 < bytes.len()
-            && bytes[index + 1].is_ascii_whitespace()
-            && !is_numeric_break(bytes, index)
+            && text[index + 1..]
+                .chars()
+                .next()
+                .is_some_and(char::is_whitespace)
+            && !is_numeric_break(text, index)
         {
             push_clause(&mut chunks, &mut next_id, text, clause_start, index, start);
             clause_start = index + 1;
@@ -280,21 +289,34 @@ fn push_clause(
 }
 
 /// The trimmed byte range within `text[start..end]`, or `None` when blank.
+///
+/// Trimming uses [`str::trim`], the same Unicode definition as
+/// [`lines_with_offsets`], so a no-break space or an ideographic space never
+/// survives at either end. A range that is not on char boundaries yields
+/// `None`.
 fn trimmed_range(text: &str, start: usize, end: usize) -> Option<(usize, usize)> {
-    let bytes = text.as_bytes();
-    let mut trimmed_start = start;
-    let mut trimmed_end = end;
-    while trimmed_start < trimmed_end && bytes[trimmed_start].is_ascii_whitespace() {
-        trimmed_start += 1;
+    let slice = text.get(start..end)?;
+    let trimmed = slice.trim();
+    if trimmed.is_empty() {
+        return None;
     }
-    while trimmed_end > trimmed_start && bytes[trimmed_end - 1].is_ascii_whitespace() {
-        trimmed_end -= 1;
+    let offset = trimmed.as_ptr() as usize - slice.as_ptr() as usize;
+    Some((start + offset, start + offset + trimmed.len()))
+}
+
+/// The first byte index at or after `index` that is not whitespace.
+///
+/// Whitespace is the Unicode definition, the one [`str::trim`] and
+/// [`trimmed_range`] use, so a no-break space or an ideographic space counts.
+/// `index` must be on a char boundary.
+fn skip_whitespace(text: &str, mut index: usize) -> usize {
+    while let Some(ch) = text[index..].chars().next() {
+        if !ch.is_whitespace() {
+            break;
+        }
+        index += ch.len_utf8();
     }
-    if trimmed_start == trimmed_end {
-        None
-    } else {
-        Some((trimmed_start, trimmed_end))
-    }
+    index
 }
 
 /// One line's content range and trimmed text.
@@ -371,10 +393,7 @@ fn sentence_ranges(text: &str) -> Vec<(usize, usize)> {
             while end < bytes.len() && matches!(bytes[end], b'"' | b'\'' | b')' | b']' | b'}') {
                 end += 1;
             }
-            let mut next_index = end;
-            while next_index < bytes.len() && bytes[next_index].is_ascii_whitespace() {
-                next_index += 1;
-            }
+            let next_index = skip_whitespace(text, end);
             let starts_next = match text[next_index..].chars().next() {
                 None => true,
                 Some(next_char) => {
@@ -452,11 +471,10 @@ fn is_initialism_period(text: &str, dot: usize) -> bool {
     if token_start > 0 && bytes[token_start - 1].is_ascii_alphanumeric() {
         return false;
     }
-    let mut after = dot + 1;
-    while after < bytes.len() && bytes[after].is_ascii_whitespace() {
-        after += 1;
-    }
-    if after + 1 < bytes.len() && bytes[after].is_ascii_alphabetic() && bytes[after + 1] == b'.' {
+    let after = skip_whitespace(text, dot + 1);
+    if text[after..].starts_with(|ch: char| ch.is_ascii_alphabetic())
+        && text[after + 1..].starts_with('.')
+    {
         return true;
     }
     // Closing period: a single letter after a period (e.g. `S.` in `U.S.`),
@@ -469,20 +487,24 @@ fn is_initialism_period(text: &str, dot: usize) -> bool {
         }
         return (1..=2).contains(&(internal_dot - run_start))
             && (run_start == 0 || !bytes[run_start - 1].is_ascii_alphanumeric())
-            && after < bytes.len()
-            && bytes[after].is_ascii_uppercase();
+            && text[after..]
+                .chars()
+                .next()
+                .is_some_and(|ch| ch.is_ascii_uppercase());
     }
     false
 }
 
 /// Whether the punctuation at `index` sits between digits.
-fn is_numeric_break(bytes: &[u8], index: usize) -> bool {
+fn is_numeric_break(text: &str, index: usize) -> bool {
+    let bytes = text.as_bytes();
     let previous = index > 0 && bytes[index - 1].is_ascii_digit();
-    let next = bytes[index + 1..]
-        .iter()
-        .find(|byte| !byte.is_ascii_whitespace())
-        .is_some_and(|byte| byte.is_ascii_digit());
-    previous && next
+    let after = skip_whitespace(text, index + 1);
+    previous
+        && text[after..]
+            .bytes()
+            .next()
+            .is_some_and(|byte| byte.is_ascii_digit())
 }
 
 #[cfg(test)]
