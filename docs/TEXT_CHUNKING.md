@@ -16,6 +16,11 @@ for reading and highlighting. `CC-048`.
    (`he aims.`) is still a boundary. The initialism rule is conservative: a
    short capitalised word followed by a single letter and a period (`OK. A.`)
    may stay in one chunk rather than be split into two sentences.
+4. **Whitespace is Unicode whitespace.** Trimming, the space that separates
+   sentences, and the space that breaks a clause all use `char::is_whitespace`,
+   the same rule `str::trim` uses. A no-break space (U+00A0) or an ideographic
+   space (U+3000) from a word processor is a space: it never survives at the end
+   of a chunk, and a sentence after it starts a new chunk.
 
 Only `|`-delimited tables are recognised; a row like `a | b` is read as
 paragraph text.

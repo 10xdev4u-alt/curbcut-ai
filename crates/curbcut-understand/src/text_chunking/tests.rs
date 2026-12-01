@@ -388,3 +388,58 @@ fn the_initialism_period_helper_matches_the_whole_run() {
     assert!(!is_initialism_period("He aims. Then", 7));
     assert!(!is_initialism_period("Pi is 3.14 today.", 7));
 }
+
+#[test]
+fn a_chunk_never_keeps_non_ascii_whitespace() {
+    // A no-break space and an ideographic space are whitespace, so a chunk is
+    // trimmed exactly as it is for an ASCII space. Before the fix the heading
+    // and sentence chunks kept the invisible byte.
+    let heading = "# Title\u{00A0}";
+    assert_eq!(texts(&chunk_text(heading), heading), vec!["# Title"]);
+    let ideographic = "# Title\u{3000}";
+    assert_eq!(
+        texts(&chunk_text(ideographic), ideographic),
+        vec!["# Title"]
+    );
+
+    let item = "\u{00A0}- item";
+    assert_eq!(texts(&chunk_text(item), item), vec!["- item"]);
+
+    let sentence = "Hello world.\u{00A0}";
+    let chunks = chunk_text(sentence);
+    assert_eq!(texts(&chunks, sentence), vec!["Hello world."]);
+    assert_eq!(chunks[0].len(), "Hello world.".len());
+}
+
+#[test]
+fn a_sentence_starts_after_non_ascii_whitespace() {
+    // "the next non-space character starts a new sentence" in the docs; a
+    // no-break space and an ideographic space are spaces.
+    for space in ['\u{00A0}', '\u{2003}', '\u{3000}'] {
+        let source = format!("First sentence.{space}Second sentence.");
+        let chunks = chunk_text(&source);
+        assert_eq!(
+            texts(&chunks, &source),
+            vec!["First sentence.", "Second sentence."],
+            "U+{:04X} must separate sentences",
+            space as u32
+        );
+    }
+}
+
+#[test]
+fn a_clause_breaks_after_non_ascii_whitespace() {
+    // A clause excludes the punctuation that ends it, so the break shows as a
+    // new chunk after the no-break space.
+    let source = "alpha,\u{00A0}beta; gamma";
+    let chunks = split_clauses(source, 0, source.len(), 0);
+    assert_eq!(texts(&chunks, source), vec!["alpha", "beta", "gamma"]);
+}
+
+#[test]
+fn a_number_group_is_not_broken_by_non_ascii_whitespace() {
+    // `1,\u{00A0}000` is one number, so the comma is not a clause break.
+    let source = "It grew 1,\u{00A0}000 today";
+    let chunks = split_clauses(source, 0, source.len(), 0);
+    assert_eq!(texts(&chunks, source), vec![source]);
+}
