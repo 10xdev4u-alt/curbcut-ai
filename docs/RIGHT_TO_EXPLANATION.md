@@ -23,6 +23,20 @@ because a later rule offered different prose.
 
 `generated_at_ms` is supplied by the caller; the module has no clock.
 
+## Order
+
+The entries are grouped by action in the order each action first appeared. The
+action log is walked first, so every action the log recorded comes before an
+action that only the provenance panel recorded. A report for a log entry
+`read` and a panel entry `dim` therefore lists `read` first, even when the panel
+carries the earlier `changed_at_ms`.
+
+The entries are **not** sorted by time, because a log record carries no
+timestamp: only a provenance-panel entry has a `changed_at_ms`, and an entry
+built from the log alone reports `time not recorded`. Sorting on half the
+timestamps would move an action ahead of one that genuinely happened first, so
+the report preserves the order each source recorded instead.
+
 ## Every action links to its rationale
 
 An entry with no rationale renders `Why: no reason was recorded.` rather than
