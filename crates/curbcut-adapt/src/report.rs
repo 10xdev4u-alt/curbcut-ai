@@ -11,10 +11,12 @@
 //!   rendered with "no reason was recorded", and
 //!   [`crate::report::Report::missing_rationale`] lists it, so an unexplained action cannot
 //!   pass silently.
-//! - **The report is readable.** [`crate::report::Report::grade_level`] measures the export
-//!   with the Flesch-Kincaid grade and [`crate::report::Report::is_readable_at`] compares it
-//!   with a target, so "readable at a grade-6 level" is a measured outcome
-//!   rather than an intention.
+//! - **The report is readable.** [`crate::report::Report::grade_level`] measures the
+//!   text the export actually prints, with the Flesch-Kincaid grade, and
+//!   [`crate::report::Report::is_readable_at`] compares it with a target, so
+//!   "readable at a grade-6 level" is a measured outcome rather than an
+//!   intention. A time is stated relative to the report (`12 minutes before
+//!   this report`) because a raw epoch value is unreadable.
 //! - **The export carries no other app's content.** The report renders an
 //!   original through [`crate::provenance::OriginalValue::render`], which shows a setting value
 //!   because it is user-chosen, and shows content-derived text only as its
@@ -116,26 +118,98 @@ impl ReportEntry {
         }
     }
 
-    /// The full plain-language explanation: what, why, and the original.
+    /// The full plain-language explanation with an absolute timestamp.
+    ///
+    /// This is the entry-level renderer: it prints `changed_at_ms` as the raw
+    /// value the source recorded. [`crate::report::Report`] uses
+    /// [`ReportEntry::explanation_at`] instead, which states the time relative
+    /// to the report, because a raw epoch value is unreadable to the person the
+    /// report is written for.
+    pub fn explanation(&self) -> String {
+        self.explain(self.when_absolute())
+    }
+
+    /// The full plain-language explanation for a report generated at
+    /// `generated_at_ms`.
+    ///
+    /// The time reads relative to the report, for example `12 minutes before
+    /// this report`, so no entry prints an unreadable epoch value. A log-only
+    /// entry still says `time not recorded`. The export footer keeps one
+    /// machine timestamp, labelled as such, so the relative statements have an
+    /// absolute anchor.
+    pub fn explanation_at(&self, generated_at_ms: u64) -> String {
+        self.explain(self.when_relative(generated_at_ms))
+    }
+
+    /// The explanation with a caller-supplied `when` clause.
     ///
     /// The reason and the original are each closed with one terminal mark, so
     /// a reason that already ends in `!` or `?`, or a profile name that ends in
     /// `.`, does not produce `?.` or `..`.
-    pub fn explanation(&self) -> String {
+    fn explain(&self, when: String) -> String {
         let reason = match self.reason() {
             Some(text) if !text.trim().is_empty() => text.trim().to_string(),
             _ => "no reason was recorded".to_string(),
         };
         let reason = terminate(reason);
         let original = terminate(self.original.render());
-        let when = self
-            .changed_at_ms
-            .map_or_else(|| "time not recorded".to_string(), |ms| format!("{ms} ms"));
         format!(
             "{} Why: {reason} Original: {original} When: {when}.",
             self.sentence()
         )
     }
+
+    /// The recorded time as the raw value the source supplied.
+    fn when_absolute(&self) -> String {
+        self.changed_at_ms
+            .map_or_else(|| "time not recorded".to_string(), |ms| format!("{ms} ms"))
+    }
+
+    /// The recorded time relative to `generated_at_ms`.
+    ///
+    /// Coarse buckets keep the sentence readable at a grade-6 level; the exact
+    /// millisecond value is never printed. A time after the report's own
+    /// timestamp is reported as such rather than underflowing to a huge age.
+    fn when_relative(&self, generated_at_ms: u64) -> String {
+        let Some(changed) = self.changed_at_ms else {
+            return "time not recorded".to_string();
+        };
+        if changed == generated_at_ms {
+            return "at the time of this report".to_string();
+        }
+        let (gap, side) = if changed > generated_at_ms {
+            (changed - generated_at_ms, "after this report")
+        } else {
+            (generated_at_ms - changed, "before this report")
+        };
+        format!("{} {side}", coarse_gap(gap))
+    }
+}
+
+/// A coarse, readable gap.
+///
+/// Buckets are deliberately wide: the report needs to say roughly when, not to
+/// win a stopwatch, and one plain word per unit keeps the grade low.
+fn coarse_gap(gap_ms: u64) -> String {
+    const SECOND: u64 = 1_000;
+    const MINUTE: u64 = 60 * SECOND;
+    const HOUR: u64 = 60 * MINUTE;
+    const DAY: u64 = 24 * HOUR;
+
+    if gap_ms < SECOND {
+        return "under a second".to_string();
+    }
+    let (count, unit) = if gap_ms < MINUTE {
+        (gap_ms / SECOND, "second")
+    } else if gap_ms < HOUR {
+        (gap_ms / MINUTE, "minute")
+    } else if gap_ms < DAY {
+        (gap_ms / HOUR, "hour")
+    } else {
+        (gap_ms / DAY, "day")
+    };
+    let plural = if count == 1 { "" } else { "s" };
+    format!("{count} {unit}{plural}")
 }
 
 /// Trims a fragment and closes it with one terminal mark.
@@ -339,7 +413,7 @@ impl Report {
     pub fn to_plain_text(&self) -> String {
         let mut text = self.body_text();
         text.push_str(&format!(
-            "\nActions listed: {}\nReading level: {}\nReport generated at: {} ms\n",
+            "\nActions listed: {}\nReading level: {}\nReport generated at: {} ms (machine timestamp)\n",
             self.entries.len(),
             self.grade_label(),
             self.generated_at_ms,
@@ -356,10 +430,13 @@ impl Report {
              It does not include the text of other apps.\n",
         );
         for entry in &self.entries {
-            text.push_str(&format!("\n- {}\n", entry.explanation()));
+            text.push_str(&format!(
+                "\n- {}\n",
+                entry.explanation_at(self.generated_at_ms)
+            ));
         }
         text.push_str(&format!(
-            "\n**Actions listed:** {}\n\n**Reading level:** {}\n\n**Report generated at:** {} ms\n",
+            "\n**Actions listed:** {}\n\n**Reading level:** {}\n\n**Report generated at:** {} ms (machine timestamp)\n",
             self.entries.len(),
             self.grade_label(),
             self.generated_at_ms,
@@ -376,7 +453,11 @@ impl Report {
              It does not include the text of other apps.\n",
         );
         for (index, entry) in self.entries.iter().enumerate() {
-            text.push_str(&format!("\n{}. {}\n", index + 1, entry.explanation()));
+            text.push_str(&format!(
+                "\n{}. {}\n",
+                index + 1,
+                entry.explanation_at(self.generated_at_ms)
+            ));
         }
         text
     }

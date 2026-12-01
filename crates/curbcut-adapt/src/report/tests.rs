@@ -72,6 +72,8 @@ fn the_documented_rules_match_the_docs() {
         "order",
         "sorted by time",
         "time not recorded",
+        "before this report",
+        "relative",
     ] {
         assert!(
             doc.contains(word),
@@ -456,6 +458,126 @@ fn a_panel_only_entry_keeps_its_place_even_with_an_earlier_time() {
         second.contains("outcome of the dim action was not recorded"),
         "{second}"
     );
+}
+
+#[test]
+fn a_report_states_when_relative_to_itself() {
+    const SECOND: u64 = 1_000;
+    const MINUTE: u64 = 60 * SECOND;
+    const HOUR: u64 = 60 * MINUTE;
+    const DAY: u64 = 24 * HOUR;
+
+    let generated = 10 * DAY;
+    // Rows sit on both sides of every unit boundary, so widening a bucket
+    // (which would print `0 minutes`) or shifting one by 1 ms fails here.
+    let cases: [(&str, u64, &str); 14] = [
+        ("dim", generated, "at the time of this report"),
+        ("dim", generated - 400, "under a second before this report"),
+        ("dim", generated - SECOND, "1 second before this report"),
+        (
+            "dim",
+            generated - 2 * SECOND,
+            "2 seconds before this report",
+        ),
+        (
+            "dim",
+            generated - MINUTE + 1,
+            "59 seconds before this report",
+        ),
+        ("dim", generated - MINUTE, "1 minute before this report"),
+        (
+            "dim",
+            generated - 12 * MINUTE,
+            "12 minutes before this report",
+        ),
+        ("dim", generated - HOUR + 1, "59 minutes before this report"),
+        ("dim", generated - HOUR, "1 hour before this report"),
+        ("dim", generated - 5 * HOUR, "5 hours before this report"),
+        ("dim", generated - DAY + 1, "23 hours before this report"),
+        ("dim", generated - DAY, "1 day before this report"),
+        ("dim", generated + 90 * SECOND, "1 minute after this report"),
+        ("dim", generated - 3 * DAY, "3 days before this report"),
+    ];
+    for (slug, changed_at_ms, expected) in cases {
+        let entry = ReportEntry::new(
+            action(slug),
+            rule("bright"),
+            Some(Outcome::Applied),
+            OriginalValue::setting(SettingValue::Float(0.2)),
+            Some(changed_at_ms),
+            Some("The screen was bright.".to_string()),
+        );
+        let text = entry.explanation_at(generated);
+        assert!(
+            text.contains(&format!("When: {expected}.")),
+            "{changed_at_ms} -> {text}"
+        );
+        assert!(
+            !text.contains(&format!("When: {changed_at_ms} ms")),
+            "a raw epoch value reached the readable export: {text}"
+        );
+    }
+}
+
+#[test]
+fn a_missing_time_still_says_so_in_every_renderer() {
+    let entry = ReportEntry::new(
+        action("read"),
+        rule("long"),
+        Some(Outcome::Applied),
+        OriginalValue::None,
+        None,
+        Some("The selection was long.".to_string()),
+    );
+    assert!(entry.explanation().contains("When: time not recorded."));
+    assert!(entry
+        .explanation_at(1_000)
+        .contains("When: time not recorded."));
+}
+
+#[test]
+fn the_absolute_explanation_keeps_the_raw_time() {
+    let entry = ReportEntry::new(
+        action("dim"),
+        rule("bright"),
+        Some(Outcome::Applied),
+        OriginalValue::None,
+        Some(1_234),
+        None,
+    );
+    // The entry-level renderer is unchanged.
+    assert!(entry.explanation().contains("When: 1234 ms."));
+    assert!(entry.explanation_at(2_000).contains("When: under a second"));
+}
+
+#[test]
+fn the_export_prints_no_raw_timestamp_per_entry() {
+    let log = log(&[("dim", "bright", Outcome::Applied)]);
+    let panel = panel(&[(
+        "dim",
+        "bright",
+        OriginalValue::setting(SettingValue::Float(0.2)),
+        1_700_000_000_000,
+    )]);
+    let report = Report::from_sources(&log, &panel, &[], 1_700_000_600_000);
+
+    let plain = report.to_plain_text();
+    let markdown = report.to_markdown();
+    for text in [&plain, &markdown] {
+        assert!(
+            text.contains("10 minutes before this report"),
+            "the export did not state the time in plain words: {text}"
+        );
+        assert!(
+            !text.contains("When: 1700000000000 ms"),
+            "a raw epoch value reached the export: {text}"
+        );
+        // The one absolute time left is the report's own, and it says so.
+        assert!(
+            text.contains("1700000600000 ms (machine timestamp)"),
+            "the footer timestamp is not labelled as a machine value: {text}"
+        );
+    }
 }
 
 #[test]
