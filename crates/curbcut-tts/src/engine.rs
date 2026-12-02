@@ -174,7 +174,8 @@ pub enum SpeechError {
     Empty,
     /// The voice is not on disk and may not be downloaded.
     VoiceNotDownloaded(VoiceId),
-    /// No engine is available.
+    /// No engine can be used: none is available, or every available engine is
+    /// excluded by the network policy.
     Unavailable,
     /// No engine fits the start budget.
     OverBudget,
@@ -434,23 +435,49 @@ impl FallbackChain {
         if self.engines.is_empty() {
             return Err(SpeechError::Unavailable);
         }
-        self.candidates().next().ok_or(SpeechError::OverBudget)
+        match self.candidates().next() {
+            Some(engine) => Ok(engine),
+            None => Err(self.no_candidate_error()),
+        }
     }
 
     /// Speaks through the first engine that succeeds.
     pub fn speak(&self, utterance: &Utterance) -> Result<SpeechAudio, SpeechError> {
-        let mut last = if self.engines.is_empty() {
-            SpeechError::Unavailable
-        } else {
-            SpeechError::OverBudget
-        };
+        if utterance.is_empty() {
+            return Err(SpeechError::Empty);
+        }
+        if self.engines.is_empty() {
+            return Err(SpeechError::Unavailable);
+        }
+        let mut last = None;
         for engine in self.candidates() {
             match engine.synthesize(utterance) {
                 Ok(audio) => return Ok(audio),
-                Err(error) => last = error,
+                Err(error) => last = Some(error),
             }
         }
-        Err(last)
+        Err(last.unwrap_or_else(|| self.no_candidate_error()))
+    }
+
+    /// The reason no engine is a candidate.
+    ///
+    /// `OverBudget` only when an available, offline engine was skipped
+    /// specifically because its start latency exceeds the budget: then latency
+    /// is the sole reason for the empty candidate list. If every engine was
+    /// unavailable or on the network, nothing was usable at all and
+    /// `Unavailable` is the honest reason. The budget test is part of the
+    /// predicate so a second availability probe cannot report `OverBudget` for
+    /// an engine that the candidate pass skipped for a different reason.
+    fn no_candidate_error(&self) -> SpeechError {
+        if self.engines.iter().any(|engine| {
+            engine.is_available()
+                && !engine.uses_network()
+                && !self.budget.allows(engine.start_latency_ms())
+        }) {
+            SpeechError::OverBudget
+        } else {
+            SpeechError::Unavailable
+        }
     }
 }
 
