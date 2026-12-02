@@ -10,8 +10,9 @@ magnifies a region and leads the pointer slightly. `CC-058`.
    `ReadingRuler::rect` and `FocusLens::update` return `None`; the caller hides
    the surface. `MotionMode::Full` is the default.
 2. **The lens leads, then settles.** The target centre is the pointer plus a
-   lead in the direction of travel, clamped to the screen. The centre moves
-   halfway to the target, so motion eases instead of jumping.
+   lead in the direction of travel, clamped to the last whole point inside the
+   screen. The centre moves halfway to the target, so motion eases instead of
+   jumping.
 3. **No jitter.** A pointer move inside the dead zone leaves the centre
    untouched, so a trembling pointer does not shake the lens.
 

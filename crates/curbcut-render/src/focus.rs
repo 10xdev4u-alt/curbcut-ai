@@ -222,11 +222,18 @@ impl FocusLens {
 
     /// The target centre: the pointer plus a lead in the direction of travel,
     /// clamped to the screen.
+    ///
+    /// `Rect::right` and `Rect::bottom` are exclusive, so the last point inside
+    /// the screen is one less than either edge. A saturated edge can equal the
+    /// origin, so the origin is the floor of the maximum; that keeps `clamp`
+    /// total instead of passing it a range whose minimum is above its maximum.
     fn target_center(&self, pointer: Point, screen: Rect) -> Point {
         let (lead_x, lead_y) = self.lead_vector(pointer);
+        let max_x = screen.right().saturating_sub(1).max(screen.x);
+        let max_y = screen.bottom().saturating_sub(1).max(screen.y);
         Point::new(
-            (pointer.x + lead_x).clamp(screen.x, screen.right()),
-            (pointer.y + lead_y).clamp(screen.y, screen.bottom()),
+            (pointer.x + lead_x).clamp(screen.x, max_x),
+            (pointer.y + lead_y).clamp(screen.y, max_y),
         )
     }
 
