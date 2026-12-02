@@ -1,5 +1,6 @@
 //! Tests for the speech engine abstraction.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use super::*;
@@ -50,6 +51,38 @@ impl TtsEngine for StubEngine {
 
 fn ok(hash: u64) -> Result<SpeechAudio, SpeechError> {
     Ok(SpeechAudio::new(22_050, 500, hash))
+}
+
+/// An engine whose availability changes between probes.
+struct FlakyEngine {
+    calls: AtomicUsize,
+}
+
+impl TtsEngine for FlakyEngine {
+    fn name(&self) -> &'static str {
+        "flaky"
+    }
+
+    fn kind(&self) -> EngineKind {
+        EngineKind::Remote
+    }
+
+    fn is_available(&self) -> bool {
+        // Unavailable to the candidate pass, available to a second probe.
+        self.calls.fetch_add(1, Ordering::SeqCst) >= 1
+    }
+
+    fn start_latency_ms(&self) -> u64 {
+        1
+    }
+
+    fn uses_network(&self) -> bool {
+        false
+    }
+
+    fn synthesize(&self, _utterance: &Utterance) -> Result<SpeechAudio, SpeechError> {
+        ok(1)
+    }
 }
 
 #[test]
@@ -450,6 +483,43 @@ fn a_network_engine_does_not_hide_an_over_budget_engine() {
     assert_eq!(
         chain.select(&utterance("hello")).err(),
         Some(SpeechError::OverBudget)
+    );
+    assert_eq!(
+        chain.speak(&utterance("hello")),
+        Err(SpeechError::OverBudget)
+    );
+}
+
+#[test]
+fn the_no_candidate_reason_does_not_trust_a_second_availability_probe() {
+    let flaky = Arc::new(FlakyEngine {
+        calls: AtomicUsize::new(0),
+    });
+    let chain = FallbackChain::new(vec![flaky]);
+
+    assert_eq!(
+        chain.select(&utterance("hello")).err(),
+        Some(SpeechError::Unavailable),
+        "the candidate pass saw it unavailable; an in-budget engine cannot be over budget"
+    );
+}
+
+#[test]
+fn an_empty_utterance_is_rejected_before_any_engine_runs() {
+    let remote = Arc::new(StubEngine {
+        name: "remote",
+        available: true,
+        latency: 1,
+        network: true,
+        outcome: ok(1),
+    });
+    let chain = FallbackChain::new(vec![remote]);
+
+    assert_eq!(chain.select(&utterance("")).err(), Some(SpeechError::Empty));
+    assert_eq!(
+        chain.speak(&utterance("")),
+        Err(SpeechError::Empty),
+        "an empty utterance is rejected before the no-candidate reason"
     );
 }
 
