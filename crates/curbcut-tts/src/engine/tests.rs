@@ -369,7 +369,12 @@ fn network_engines_are_never_the_fallback() {
 
     assert_eq!(
         chain.select(&utterance("hello")).err(),
-        Some(SpeechError::OverBudget)
+        Some(SpeechError::Unavailable),
+        "nothing was usable offline, so the budget was not the blocker"
+    );
+    assert_eq!(
+        chain.speak(&utterance("hello")),
+        Err(SpeechError::Unavailable)
     );
     assert_eq!(chain.candidates().count(), 0);
 }
@@ -384,6 +389,63 @@ fn unavailable_engines_are_skipped() {
         outcome: ok(1),
     });
     let chain = FallbackChain::new(vec![down]);
+
+    assert_eq!(
+        chain.select(&utterance("hello")).err(),
+        Some(SpeechError::Unavailable)
+    );
+    assert_eq!(
+        chain.speak(&utterance("hello")),
+        Err(SpeechError::Unavailable)
+    );
+}
+
+#[test]
+fn an_over_budget_engine_is_the_only_over_budget_reason() {
+    let down = Arc::new(StubEngine {
+        name: "down",
+        available: false,
+        latency: 1,
+        network: false,
+        outcome: ok(1),
+    });
+    let slow = Arc::new(StubEngine {
+        name: "slow",
+        available: true,
+        latency: 90,
+        network: false,
+        outcome: ok(1),
+    });
+    let chain = FallbackChain::new(vec![down, slow]);
+
+    assert_eq!(
+        chain.select(&utterance("hello")).err(),
+        Some(SpeechError::OverBudget),
+        "an available offline engine was skipped for its latency"
+    );
+    assert_eq!(
+        chain.speak(&utterance("hello")),
+        Err(SpeechError::OverBudget)
+    );
+}
+
+#[test]
+fn a_network_engine_does_not_hide_an_over_budget_engine() {
+    let remote = Arc::new(StubEngine {
+        name: "remote",
+        available: true,
+        latency: 1,
+        network: true,
+        outcome: ok(1),
+    });
+    let slow = Arc::new(StubEngine {
+        name: "slow",
+        available: true,
+        latency: 90,
+        network: false,
+        outcome: ok(1),
+    });
+    let chain = FallbackChain::new(vec![remote, slow]);
 
     assert_eq!(
         chain.select(&utterance("hello")).err(),

@@ -434,23 +434,43 @@ impl FallbackChain {
         if self.engines.is_empty() {
             return Err(SpeechError::Unavailable);
         }
-        self.candidates().next().ok_or(SpeechError::OverBudget)
+        match self.candidates().next() {
+            Some(engine) => Ok(engine),
+            None => Err(self.no_candidate_error()),
+        }
     }
 
     /// Speaks through the first engine that succeeds.
     pub fn speak(&self, utterance: &Utterance) -> Result<SpeechAudio, SpeechError> {
-        let mut last = if self.engines.is_empty() {
-            SpeechError::Unavailable
-        } else {
-            SpeechError::OverBudget
-        };
+        if self.engines.is_empty() {
+            return Err(SpeechError::Unavailable);
+        }
+        let mut last = None;
         for engine in self.candidates() {
             match engine.synthesize(utterance) {
                 Ok(audio) => return Ok(audio),
-                Err(error) => last = error,
+                Err(error) => last = Some(error),
             }
         }
-        Err(last)
+        Err(last.unwrap_or_else(|| self.no_candidate_error()))
+    }
+
+    /// The reason no engine is a candidate.
+    ///
+    /// `OverBudget` only when an available, offline engine exists: the start
+    /// budget is then the sole reason it was skipped. If every engine was
+    /// unavailable or on the network, nothing was usable at all and
+    /// `Unavailable` is the honest reason.
+    fn no_candidate_error(&self) -> SpeechError {
+        if self
+            .engines
+            .iter()
+            .any(|engine| engine.is_available() && !engine.uses_network())
+        {
+            SpeechError::OverBudget
+        } else {
+            SpeechError::Unavailable
+        }
     }
 }
 

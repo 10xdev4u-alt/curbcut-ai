@@ -44,9 +44,12 @@ clamped to `0.5..=2.0`, so 0.5x doubles the duration and 2.0x halves it.
 
 `FallbackChain::speak` walks the engines in order and returns the first success.
 A candidate is skipped when it is unavailable, over the start budget, or on the
-network. If every candidate fails, the chain returns the last error. `select`
-returns the first engine that fits without synthesizing, so the caller can
-report what it is about to use.
+network. If every candidate fails, the chain returns the last error. When there
+is no candidate, `select` and `speak` report `OverBudget` only if an available,
+offline engine was skipped for its start latency; if every engine was
+unavailable or on the network, they report `Unavailable`. `select` returns the
+first engine that fits without synthesizing, so the caller can report what it is
+about to use.
 
 `LatencyBudget` defaults to 50 ms and can be tightened per session.
 
