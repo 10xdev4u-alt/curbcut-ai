@@ -142,9 +142,11 @@ fn a_move_inside_the_dead_zone_does_not_move_the_lens() {
 }
 
 #[test]
-fn the_lens_centre_never_leaves_the_screen() {
+fn a_first_placement_never_lands_outside_the_screen() {
     // First placement: no previous pointer, so no lead. A pointer past the
-    // bottom-right corner must still centre the lens on a screen pixel.
+    // bottom-right corner must still centre the lens on a screen pixel. The
+    // smoothed centre is not clamped, so this is a first-placement property,
+    // not an invariant of every update.
     let screen = Rect::new(0, 0, 800, 600);
     let mut lens = FocusLens::new(2.0, 64, 8, MotionMode::Full);
 
@@ -159,6 +161,19 @@ fn the_lens_centre_never_leaves_the_screen() {
         centre,
         Point::new(799, 599),
         "the last point inside the screen"
+    );
+}
+
+#[test]
+fn a_saturated_screen_origin_does_not_panic() {
+    // `right()` saturates to `i32::MAX`, so the exclusive edge cannot step
+    // below the origin. The clamp must stay total rather than panic.
+    let saturated = Rect::new(i32::MAX, 0, 1, 1);
+    let mut lens = FocusLens::new(2.0, 0, 0, MotionMode::Full);
+
+    assert_eq!(
+        lens.update(Point::new(5, 5), saturated),
+        Some(Point::new(i32::MAX, 0))
     );
 }
 
