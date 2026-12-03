@@ -35,6 +35,33 @@ fn band_height_is_lines_times_line_height() {
 }
 
 #[test]
+fn band_height_saturates_instead_of_overflowing() {
+    // Three lines of u32::MAX pixels do not fit in u32.
+    assert_eq!(
+        ReadingRuler::new(3, u32::MAX, MotionMode::Full).band_height(),
+        u32::MAX
+    );
+    assert_eq!(
+        ReadingRuler::new(2, u32::MAX / 2 + 1, MotionMode::Full).band_height(),
+        u32::MAX
+    );
+    // The largest product that still fits is exact, not saturated.
+    assert_eq!(
+        ReadingRuler::new(3, 1_431_655_765, MotionMode::Full).band_height(),
+        u32::MAX
+    );
+}
+
+#[test]
+fn a_band_taller_than_the_screen_does_not_overflow() {
+    let mut ruler = ReadingRuler::new(3, u32::MAX, MotionMode::Full);
+
+    // The band is taller than the screen, so the top pins to the screen origin.
+    assert_eq!(ruler.move_to(40, screen()), Some(0));
+    assert!(ruler.rect(screen()).is_some());
+}
+
+#[test]
 fn the_ruler_clamps_to_the_screen() {
     let mut ruler = ReadingRuler::new(3, 10, MotionMode::Full);
     assert_eq!(ruler.move_to(-50, screen()), Some(0));

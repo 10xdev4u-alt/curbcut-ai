@@ -87,8 +87,12 @@ impl ReadingRuler {
     }
 
     /// The total band height in pixels.
+    ///
+    /// Computed in `u32` with saturation: three lines of `u32::MAX` pixels,
+    /// or any product above `u32::MAX`, returns `u32::MAX` instead of
+    /// overflowing.
     pub fn band_height(&self) -> u32 {
-        u32::from(self.line_count) * self.line_height
+        u32::from(self.line_count).saturating_mul(self.line_height)
     }
 
     /// Moves the ruler so its top is at `target_top`, clamped to the screen.
