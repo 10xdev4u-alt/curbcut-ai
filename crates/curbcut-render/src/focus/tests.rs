@@ -203,6 +203,48 @@ fn an_empty_screen_does_not_panic() {
 }
 
 #[test]
+fn a_pointer_jump_across_the_i32_range_does_not_overflow() {
+    let screen = Rect::new(0, 0, 800, 600);
+    let mut lens = FocusLens::new(2.0, 64, 0, MotionMode::Full);
+    lens.update(Point::new(i32::MIN, 300), screen);
+
+    // The dead-zone delta and the lead both span the whole i32 range.
+    let centre = lens
+        .update(Point::new(i32::MAX, 300), screen)
+        .expect("the lens is enabled");
+    assert!(screen.contains(centre), "{centre:?} is outside {screen:?}");
+}
+
+#[test]
+fn a_pointer_at_the_top_edge_does_not_overflow() {
+    let screen = Rect::new(0, 0, 800, 600);
+    let mut lens = FocusLens::new(2.0, 64, 0, MotionMode::Full);
+    lens.update(Point::new(i32::MAX - 10, 300), screen);
+
+    // The lead is added to a pointer that is already at the maximum.
+    let centre = lens
+        .update(Point::new(i32::MAX, 300), screen)
+        .expect("the lens is enabled");
+    assert!(screen.contains(centre), "{centre:?} is outside {screen:?}");
+}
+
+#[test]
+fn a_screen_spanning_the_i32_range_does_not_overflow_on_the_half_step() {
+    // `right()` saturates at i32::MAX, so this screen covers every x.
+    let screen = Rect::new(i32::MIN, 0, u32::MAX, 1);
+    let mut lens = FocusLens::new(2.0, 64, 0, MotionMode::Full);
+    lens.update(Point::new(i32::MIN, 0), screen);
+
+    // The first pointer plus i32::MAX: the pointer delta fits, but the target
+    // and the centre are still at opposite ends of the range, so the halfway
+    // step subtracts a difference above i32::MAX.
+    let centre = lens
+        .update(Point::new(i32::MIN + i32::MAX, 0), screen)
+        .expect("the lens is enabled");
+    assert!(screen.contains(centre), "{centre:?} is outside {screen:?}");
+}
+
+#[test]
 fn the_lens_moves_smoothly_not_by_jumps() {
     let mut lens = FocusLens::new(2.0, 0, 0, MotionMode::Full);
     lens.update(Point::new(100, 100), wide_screen());
