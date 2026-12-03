@@ -237,8 +237,8 @@ impl FocusLens {
     /// total instead of passing it a range whose minimum is above its maximum.
     ///
     /// The sum and the clamp are computed in `i64`, so a pointer at an edge and
-    /// a lead at `i32::MAX` cannot overflow. The clamped value is inside the
-    /// screen and so fits back into `i32`.
+    /// a lead of at most 64 cannot overflow. Both clamp bounds are `i32`, so the
+    /// clamped value fits back into `i32` even when the bounds are equal.
     fn target_center(&self, pointer: Point, screen: Rect) -> Point {
         let (lead_x, lead_y) = self.lead_vector(pointer);
         let max_x = screen.right().saturating_sub(1).max(screen.x);
