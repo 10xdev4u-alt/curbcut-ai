@@ -106,9 +106,12 @@ impl ReadingRuler {
         Some(self.top)
     }
 
-    /// The ruler rectangle at its current position, clamped to the screen.
+    /// The ruler rectangle at its current position.
     ///
-    /// The ruler spans the screen width. Returns `None` under reduced motion.
+    /// The ruler spans the screen width, and its top is clamped so the band
+    /// fits when it is no taller than the screen. A band taller than the
+    /// screen starts at the screen origin and runs past the bottom edge.
+    /// Returns `None` under reduced motion.
     pub fn rect(&self, screen: Rect) -> Option<Rect> {
         if !self.motion.allows_ruler() {
             return None;
@@ -118,7 +121,10 @@ impl ReadingRuler {
     }
 }
 
-/// Clamps a band top so the whole band stays inside the screen.
+/// Clamps a band top so the band stays inside the screen when it fits.
+///
+/// A band taller than the screen cannot fit, so the top pins to the screen
+/// origin and the band runs past the bottom edge.
 fn clamp_top(target: i32, band: u32, screen: Rect) -> i32 {
     let band = i32::try_from(band).unwrap_or(i32::MAX);
     let max_top = screen.bottom().saturating_sub(band).max(screen.y);

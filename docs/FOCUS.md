@@ -26,7 +26,9 @@ magnifies a region and leads the pointer slightly. `CC-058`.
   `line_height`, `set_line_count`, `band_height`, `move_to`, `rect`, `motion`,
   `set_motion`. `line_count` is clamped to `1..=3`; `band_height` multiplies
   the two with `u32` saturation, so a band above `u32::MAX` pixels reports
-  `u32::MAX`; `rect` spans the screen width and is clamped to the screen.
+  `u32::MAX`; `rect` spans the screen width and its top is clamped, so the band
+  fits when it is no taller than the screen and otherwise starts at the screen
+  origin and runs past the bottom edge.
 - `FocusLens` — `new(magnification, lead_px, dead_zone_px, motion)`,
   `magnification`, `set_magnification`, `lead_px`, `set_lead_px`,
   `dead_zone_px`, `center`, `update`, `source_rect`, `motion`, `set_motion`.

@@ -45,7 +45,11 @@ fn band_height_saturates_instead_of_overflowing() {
         ReadingRuler::new(2, u32::MAX / 2 + 1, MotionMode::Full).band_height(),
         u32::MAX
     );
-    // The largest product that still fits is exact, not saturated.
+    // A product below the boundary is exact, and the boundary stays exact.
+    assert_eq!(
+        ReadingRuler::new(3, 1_431_655_764, MotionMode::Full).band_height(),
+        4_294_967_292
+    );
     assert_eq!(
         ReadingRuler::new(3, 1_431_655_765, MotionMode::Full).band_height(),
         u32::MAX
