@@ -33,8 +33,8 @@ time and returns a `ChangeReport` only when re-analysis should run.
   re-analysing.
 - **The first frame always triggers**: there is no baseline yet.
 - A size change or a truncated frame resets the baseline; the next good frame
-  is treated as a first frame. Every observed frame, including the bad one
-  that reset the baseline, advances the cooldown.
+  is treated as a first frame. Every observed frame counts against an active
+  cooldown, including the bad one that reset the baseline.
 - **Configuration is clamped** on every entry point. `grid_cols * grid_rows` is
   computed in `u64` and halved until it fits [`MAX_GRID_CELLS`], so a large
   dimension cannot wrap the product and request a huge table;

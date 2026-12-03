@@ -316,8 +316,8 @@ impl ReanalysisTrigger {
 
     /// Observes one frame and returns a report when re-analysis should run.
     ///
-    /// Every observed frame advances the cooldown, including a frame that
-    /// cannot be read or whose size changed.
+    /// An observed frame counts against an active cooldown, including a frame
+    /// that cannot be read or whose size changed.
     pub fn observe(&mut self, frame: &[u8], width: u32, height: u32) -> Option<ChangeReport> {
         let report = match self.baseline.take() {
             None => match cell_means(frame, width, height, &self.config) {
