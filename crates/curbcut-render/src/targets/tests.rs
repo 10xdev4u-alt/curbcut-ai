@@ -77,6 +77,40 @@ fn a_target_that_cannot_meet_the_minimum_is_clamped_and_marked_clipped() {
 }
 
 #[test]
+fn a_target_cropped_to_fit_the_bounds_is_reported_clipped() {
+    let layout = TargetLayout::default();
+    // Scaling 10x1000 up to the 60px minimum gives 60x6000; the bounds are
+    // only 600 tall, so the height is cropped, but both edges still measure
+    // at least the minimum.
+    let fitted = layout.fit(target(1, 0, 0, 10, 1000), Rect::new(0, 0, 800, 600));
+
+    assert_eq!(fitted.rect(), Rect::new(0, 0, 60, 600));
+    assert_eq!(fitted.scale(), 6.0);
+    assert!(
+        fitted.meets_minimum(60),
+        "the cropped result still meets the minimum"
+    );
+    assert!(
+        fitted.is_clipped(),
+        "the height was cropped to fit the bounds"
+    );
+}
+
+#[test]
+fn an_oversized_target_cropped_to_the_bounds_is_reported_clipped() {
+    let layout = TargetLayout::default();
+    // It already meets the minimum, but it is wider than the bounds.
+    let fitted = layout.fit(target(1, 0, 0, 100, 80), Rect::new(0, 0, 90, 90));
+
+    assert_eq!(fitted.rect(), Rect::new(0, 0, 90, 80));
+    assert_eq!(fitted.scale(), 1.0);
+    assert!(
+        fitted.is_clipped(),
+        "the width was cropped to fit the bounds"
+    );
+}
+
+#[test]
 fn an_empty_target_is_clipped() {
     let layout = TargetLayout::default();
     let fitted = layout.fit(target(1, 10, 10, 0, 10), Rect::new(0, 0, 200, 200));

@@ -6,9 +6,10 @@
 //!
 //! - **Every target meets the minimum.** A target smaller than the minimum is
 //!   scaled up uniformly; a target already at or above it is never shrunk.
-//! - **Nothing is clipped at the maximum scale.** A scaled target is translated
-//!   inside the bounds rather than cropped. Only a target that cannot meet the
-//!   minimum inside the bounds is clamped, and that is reported as `clipped`.
+//! - **Nothing is cropped silently.** A scaled target is translated inside the
+//!   bounds. When the bounds cannot hold it — because it cannot meet the
+//!   minimum there, or because the scaled target is larger than the bounds —
+//!   the target is cropped and reported as `clipped`.
 //! - **Targets keep their spacing.** After fitting, two targets that are closer
 //!   than the spacing are pushed apart along the axis that needs the smaller
 //!   move, away from each other, in input order. Separation repeats until a
@@ -90,14 +91,17 @@ impl FittedTarget {
     }
 
     /// The uniform scale applied, `1.0` or greater.
+    ///
+    /// When the bounds crop an edge, this is the scale chosen before the crop.
     pub const fn scale(&self) -> f32 {
         self.scale
     }
 
     /// Whether the target could not be laid out as asked.
     ///
-    /// True when it could not meet the minimum inside the bounds, or when its
-    /// spacing from another target could not be satisfied.
+    /// True when the bounds cropped the scaled target, when it could not meet
+    /// the minimum inside the bounds, or when its spacing from another target
+    /// could not be satisfied.
     pub const fn is_clipped(&self) -> bool {
         self.clipped
     }
@@ -169,7 +173,10 @@ impl TargetLayout {
         let scaled_h = (rect.height as f32 * scale).round() as u32;
         let width = scaled_w.min(bounds.width);
         let height = scaled_h.min(bounds.height);
-        let clipped = width < self.min_size_px || height < self.min_size_px;
+        // The bounds crop an edge when the scaled target is larger than them.
+        // Report that even when the cropped result still meets the minimum.
+        let cropped = scaled_w > bounds.width || scaled_h > bounds.height;
+        let clipped = cropped || width < self.min_size_px || height < self.min_size_px;
 
         let mut x = i64::from(rect.x) + (i64::from(rect.width) - i64::from(width)) / 2;
         let mut y = i64::from(rect.y) + (i64::from(rect.height) - i64::from(height)) / 2;
