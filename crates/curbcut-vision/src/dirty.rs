@@ -315,20 +315,26 @@ impl ReanalysisTrigger {
     }
 
     /// Observes one frame and returns a report when re-analysis should run.
+    ///
+    /// Every observed frame advances the cooldown, including a frame that
+    /// cannot be read or whose size changed.
     pub fn observe(&mut self, frame: &[u8], width: u32, height: u32) -> Option<ChangeReport> {
         let report = match self.baseline.take() {
-            None => {
-                let means = cell_means(frame, width, height, &self.config)?;
-                let report = ChangeReport {
-                    width,
-                    height,
-                    changed_fraction: 1.0,
-                    regions: vec![Rect::new(0, 0, width, height)],
-                    significant: true,
-                };
-                self.baseline = Some((width, height, means));
-                Some(report)
-            }
+            None => match cell_means(frame, width, height, &self.config) {
+                Some(means) => {
+                    let report = ChangeReport {
+                        width,
+                        height,
+                        changed_fraction: 1.0,
+                        regions: vec![Rect::new(0, 0, width, height)],
+                        significant: true,
+                    };
+                    self.baseline = Some((width, height, means));
+                    Some(report)
+                }
+                // A bad frame still falls through to the cooldown tick below.
+                None => None,
+            },
             Some((base_width, base_height, mut means)) => {
                 let next = cell_means(frame, width, height, &self.config);
                 match next {

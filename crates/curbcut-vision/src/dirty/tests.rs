@@ -314,6 +314,35 @@ fn a_continuously_moving_carousel_fires_once_per_cooldown_window() {
 }
 
 #[test]
+fn a_bad_frame_still_advances_the_cooldown() {
+    let cfg = DirtyConfig {
+        cooldown_frames: 2,
+        ..config()
+    };
+    let mut trigger = ReanalysisTrigger::new(cfg);
+    trigger.observe(&flat(8, 8, 0), 8, 8).expect("first frame");
+    assert!(trigger.cooling_down(), "the first frame armed the cooldown");
+
+    // The first unreadable frame resets the baseline and consumes one frame.
+    assert!(trigger.observe(&[], 0, 0).is_none());
+    assert!(trigger.cooling_down(), "one frame of two is still left");
+
+    // The second unreadable frame has no baseline to compare against, but it
+    // is still an observed frame: it must spend the last cooldown frame.
+    assert!(trigger.observe(&[], 0, 0).is_none());
+    assert!(
+        !trigger.cooling_down(),
+        "two observed frames must spend a two-frame cooldown"
+    );
+
+    // With the cooldown spent, the next readable, significant frame fires.
+    assert!(
+        trigger.observe(&quadrant(8, 8, 255), 8, 8).is_some(),
+        "a spent cooldown must not swallow the next significant frame"
+    );
+}
+
+#[test]
 fn a_cooldown_suppresses_a_significant_frame() {
     let cfg = DirtyConfig {
         cooldown_frames: 2,
