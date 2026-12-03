@@ -194,14 +194,20 @@ impl FocusLens {
     ///
     /// Returns `None` under reduced motion. A move inside the dead zone leaves
     /// the centre unchanged.
+    ///
+    /// Pointer deltas and the halfway step are computed in `i64`, so a pointer
+    /// or screen that spans the whole `i32` range changes the lens without
+    /// overflowing. The result of the half step always lies between the centre
+    /// and the target, so it fits back into `i32`.
     pub fn update(&mut self, pointer: Point, screen: Rect) -> Option<Point> {
         if !self.motion.allows_lens() {
             return None;
         }
         if let Some(previous) = self.last_pointer {
-            let moved_x = (pointer.x - previous.x).abs();
-            let moved_y = (pointer.y - previous.y).abs();
-            if moved_x <= self.dead_zone_px && moved_y <= self.dead_zone_px {
+            let moved_x = (i64::from(pointer.x) - i64::from(previous.x)).abs();
+            let moved_y = (i64::from(pointer.y) - i64::from(previous.y)).abs();
+            let dead_zone = i64::from(self.dead_zone_px);
+            if moved_x <= dead_zone && moved_y <= dead_zone {
                 return Some(self.center);
             }
         }
@@ -213,9 +219,11 @@ impl FocusLens {
             return Some(self.center);
         }
         // Move halfway to the target: smooth, and the dead zone removes jitter.
-        let dx = target.x - self.center.x;
-        let dy = target.y - self.center.y;
-        self.center = Point::new(self.center.x + dx / 2, self.center.y + dy / 2);
+        let dx = i64::from(target.x) - i64::from(self.center.x);
+        let dy = i64::from(target.y) - i64::from(self.center.y);
+        let next_x = i32::try_from(i64::from(self.center.x) + dx / 2).unwrap_or(target.x);
+        let next_y = i32::try_from(i64::from(self.center.y) + dy / 2).unwrap_or(target.y);
+        self.center = Point::new(next_x, next_y);
         self.last_pointer = Some(pointer);
         Some(self.center)
     }
@@ -227,13 +235,21 @@ impl FocusLens {
     /// the screen is one less than either edge. A saturated edge can equal the
     /// origin, so the origin is the floor of the maximum; that keeps `clamp`
     /// total instead of passing it a range whose minimum is above its maximum.
+    ///
+    /// The sum and the clamp are computed in `i64`, so a pointer at an edge and
+    /// a lead of at most 64 cannot overflow. Both clamp bounds are `i32`, so the
+    /// clamped value fits back into `i32` even when the bounds are equal.
     fn target_center(&self, pointer: Point, screen: Rect) -> Point {
         let (lead_x, lead_y) = self.lead_vector(pointer);
         let max_x = screen.right().saturating_sub(1).max(screen.x);
         let max_y = screen.bottom().saturating_sub(1).max(screen.y);
+        let x =
+            (i64::from(pointer.x) + i64::from(lead_x)).clamp(i64::from(screen.x), i64::from(max_x));
+        let y =
+            (i64::from(pointer.y) + i64::from(lead_y)).clamp(i64::from(screen.y), i64::from(max_y));
         Point::new(
-            (pointer.x + lead_x).clamp(screen.x, max_x),
-            (pointer.y + lead_y).clamp(screen.y, max_y),
+            i32::try_from(x).unwrap_or(max_x),
+            i32::try_from(y).unwrap_or(max_y),
         )
     }
 
@@ -243,8 +259,10 @@ impl FocusLens {
             Some(previous) => previous,
             None => return (0, 0),
         };
-        let dx = f64::from(pointer.x - previous.x);
-        let dy = f64::from(pointer.y - previous.y);
+        // A difference of two `i32`s always fits `i64`, which keeps the
+        // subtraction total for pointers at opposite ends of the range.
+        let dx = (i64::from(pointer.x) - i64::from(previous.x)) as f64;
+        let dy = (i64::from(pointer.y) - i64::from(previous.y)) as f64;
         let length = (dx * dx + dy * dy).sqrt();
         if length < f64::EPSILON {
             return (0, 0);

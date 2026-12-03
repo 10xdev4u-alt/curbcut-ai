@@ -12,7 +12,9 @@ magnifies a region and leads the pointer slightly. `CC-058`.
 2. **The lens leads, then settles.** The target centre is the pointer plus a
    lead in the direction of travel, clamped to the last whole point inside the
    screen. The centre moves halfway to the target, so motion eases instead of
-   jumping.
+   jumping. Pointer deltas and the halfway step are computed in `i64`, so a
+   pointer or a screen spanning the whole `i32` range moves the lens instead of
+   overflowing.
 3. **No jitter.** A pointer move inside the dead zone leaves the centre
    untouched, so a trembling pointer does not shake the lens.
 
