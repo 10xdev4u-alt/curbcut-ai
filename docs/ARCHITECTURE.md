@@ -765,8 +765,9 @@ Implemented in `crates/curbcut-render/src/targets.rs`. See
 [`docs/LARGE_TARGETS.md`](LARGE_TARGETS.md).
 
 - `TargetLayout::fit` scales a target up to a 60 px minimum (`MIN_TARGET_PX`)
-  and translates it inside the bounds instead of cropping; a target that cannot
-  meet the minimum inside the bounds is clamped and `clipped`.
+  and translates it inside the bounds. When the bounds are smaller than the
+  scaled target — including a target that already meets the minimum but is
+  wider or taller than the bounds — it crops the target and sets `clipped`.
 - `TargetLayout::layout` fits every target in input order, then pushes a pair
   that is closer than `MIN_SPACING_PX` (8) apart along the axis that needs the
   smaller move, away from each other. Separation repeats until a pass moves

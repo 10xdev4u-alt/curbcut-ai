@@ -45,7 +45,7 @@ fn a_small_target_is_scaled_up_to_the_minimum() {
 }
 
 #[test]
-fn a_large_target_is_never_shrunk() {
+fn a_large_target_inside_the_bounds_is_not_shrunk() {
     let layout = TargetLayout::default();
     let fitted = layout.fit(target(1, 100, 100, 100, 80), Rect::new(0, 0, 1000, 1000));
 

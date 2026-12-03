@@ -8,7 +8,8 @@ every overlay target to a minimum edge and keeps targets apart. `CC-072`.
 1. **Every target meets the minimum.** `MIN_TARGET_PX` is `60`.
    `TargetLayout::new` clamps a requested minimum up to it, so the minimum can
    never be lower than 60. A smaller target is scaled up uniformly; a target
-   already at or above the minimum is never shrunk.
+   already at or above the minimum is never scaled below 1.0, though the bounds
+   may still crop it (rule 2).
 2. **Nothing is cropped silently.** A scaled target is translated inside the
    bounds. When the bounds cannot hold it — because it cannot meet the minimum
    there, or because the scaled target is larger than the bounds — the target

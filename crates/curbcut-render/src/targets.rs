@@ -5,7 +5,8 @@
 //! neighbours. Three rules hold:
 //!
 //! - **Every target meets the minimum.** A target smaller than the minimum is
-//!   scaled up uniformly; a target already at or above it is never shrunk.
+//!   scaled up uniformly; a target already at or above it is never scaled
+//!   below 1.0, though the bounds may still crop it (see the next rule).
 //! - **Nothing is cropped silently.** A scaled target is translated inside the
 //!   bounds. When the bounds cannot hold it — because it cannot meet the
 //!   minimum there, or because the scaled target is larger than the bounds —
