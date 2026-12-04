@@ -32,7 +32,8 @@ magnifies a region and leads the pointer slightly. `CC-058`.
 - `FocusLens` — `new(magnification, lead_px, dead_zone_px, motion)`,
   `magnification`, `set_magnification`, `lead_px`, `set_lead_px`,
   `dead_zone_px`, `center`, `update`, `source_rect`, `motion`, `set_motion`.
-  Magnification is clamped to `1.0..=8.0`, lead and dead zone to `0..=64`.
+  Magnification is clamped to `1.0..=8.0` (a NaN value becomes `1.0`), lead
+  and dead zone to `0..=64`.
 
 `source_rect` is the screen region the lens magnifies: a square whose side is
 the screen's shorter side divided by the magnification, centred on the lens and
