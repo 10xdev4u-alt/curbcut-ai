@@ -79,7 +79,10 @@ overlaps the a11y tree or sits at `u64::MAX`.
 ## API
 
 - `MergeConfig::new(min_iou, rect_conflict_iou, vision_id_start)` and
-  accessors; `Default` uses the constants above.
+  accessors; `Default` uses the constants above. Each threshold is clamped to
+  `0.0..=1.0`, and a `NaN` falls back to its own default (`0.3` for `min_iou`,
+  `0.5` for `rect_conflict_iou`), because every comparison with `NaN` is false
+  and would widen matching.
 - `MergeEngine::new(config)`, `config()`, and
   `merge(app, a11y, vision) -> MergeReport`.
 - `MergeReport::{elements, matched, a11y_only, vision_only, conflicts, len,

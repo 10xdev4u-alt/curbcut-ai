@@ -100,6 +100,19 @@ impl fmt::Debug for VisionDetection {
     }
 }
 
+/// Clamps a merge threshold to `0.0..=1.0`, mapping NaN to `default`.
+///
+/// Every comparison with NaN is false, so a NaN `min_iou` would accept any
+/// positive overlap and a NaN `rect_conflict_iou` would always union. Mapping
+/// each NaN to its own default keeps the documented thresholds.
+fn clamp_threshold(value: f32, default: f32) -> f32 {
+    if value.is_nan() {
+        default
+    } else {
+        value.clamp(0.0, 1.0)
+    }
+}
+
 /// Merge thresholds.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MergeConfig {
@@ -110,10 +123,14 @@ pub struct MergeConfig {
 
 impl MergeConfig {
     /// Creates a config.
+    ///
+    /// Each threshold is clamped to `0.0..=1.0`, and a NaN value falls back to
+    /// its own default: `DEFAULT_MIN_IOU` for `min_iou` and
+    /// `DEFAULT_RECT_CONFLICT_IOU` for `rect_conflict_iou`.
     pub fn new(min_iou: f32, rect_conflict_iou: f32, vision_id_start: u64) -> Self {
         Self {
-            min_iou: min_iou.clamp(0.0, 1.0),
-            rect_conflict_iou: rect_conflict_iou.clamp(0.0, 1.0),
+            min_iou: clamp_threshold(min_iou, DEFAULT_MIN_IOU),
+            rect_conflict_iou: clamp_threshold(rect_conflict_iou, DEFAULT_RECT_CONFLICT_IOU),
             vision_id_start,
         }
     }
