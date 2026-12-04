@@ -81,8 +81,9 @@ overlaps the a11y tree or sits at `u64::MAX`.
 - `MergeConfig::new(min_iou, rect_conflict_iou, vision_id_start)` and
   accessors; `Default` uses the constants above. Each threshold is clamped to
   `0.0..=1.0`, and a `NaN` falls back to its own default (`0.3` for `min_iou`,
-  `0.5` for `rect_conflict_iou`), because every comparison with `NaN` is false
-  and would widen matching.
+  `0.5` for `rect_conflict_iou`), because every ordering comparison with `NaN`
+  is false: a `NaN` floor would accept any positive overlap, and a `NaN`
+  agreement point would always take the union rect.
 - `MergeEngine::new(config)`, `config()`, and
   `merge(app, a11y, vision) -> MergeReport`.
 - `MergeReport::{elements, matched, a11y_only, vision_only, conflicts, len,
