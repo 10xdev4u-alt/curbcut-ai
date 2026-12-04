@@ -1,9 +1,9 @@
 //! Zeroizing byte and text buffers.
 //!
 //! Content that must not survive its owner is stored in these buffers. A
-//! buffer is overwritten with [`GUARD_BYTE`] when it is dropped, so a frame, a
-//! recognized phrase, or a sealed cache value cannot be read back from freed
-//! memory.
+//! buffer is overwritten with [`GUARD_BYTE`] when it is dropped, spare
+//! capacity included, so a frame, a recognized phrase, or a sealed cache value
+//! cannot be read back from freed memory.
 //!
 //! Safe Rust cannot reach into a [`String`]'s allocation, so [`SecureText`] is
 //! byte-backed rather than a `String` and hands out a `&str` only while it is
@@ -22,6 +22,9 @@ thread_local! {
     /// Counts buffers dropped on the current thread.
     static ZEROIZED_ON_DROP: std::cell::Cell<usize> =
         const { std::cell::Cell::new(0) };
+    /// Counts bytes overwritten on the current thread.
+    static ZEROIZED_BYTES: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
 }
 
 /// How many secure buffers have been dropped on this thread.
@@ -38,6 +41,41 @@ pub fn zeroized_on_drop() -> usize {
 #[doc(hidden)]
 pub fn reset_zeroized_on_drop() {
     ZEROIZED_ON_DROP.with(|counter| counter.set(0));
+}
+
+/// How many bytes the secure buffers have overwritten on this thread,
+/// including an explicit [`SecureBuffer::zeroize`] and every drop.
+///
+/// A test hook: it shows that the whole allocation was overwritten, not just
+/// the live bytes.
+#[doc(hidden)]
+pub fn zeroized_bytes() -> usize {
+    ZEROIZED_BYTES.with(|counter| counter.get())
+}
+
+/// Resets the per-thread byte counter.
+///
+/// A test hook.
+#[doc(hidden)]
+pub fn reset_zeroized_bytes() {
+    ZEROIZED_BYTES.with(|counter| counter.set(0));
+}
+
+/// Overwrites the live bytes and the spare capacity of `data` with the guard
+/// byte, and counts every byte it wrote.
+///
+/// A truncated `Vec` or `String` keeps its old bytes past `len` until an
+/// allocation reuses them, so zeroizing only `data.fill` leaves content in the
+/// allocation that is about to be freed.
+fn zeroize_vec(data: &mut Vec<u8>) {
+    let mut written = 0_usize;
+    data.fill(GUARD_BYTE);
+    written = written.saturating_add(data.len());
+    for slot in data.spare_capacity_mut() {
+        slot.write(GUARD_BYTE);
+        written = written.saturating_add(1);
+    }
+    ZEROIZED_BYTES.with(|counter| counter.set(counter.get().saturating_add(written)));
 }
 
 /// An owned byte buffer that overwrites itself with [`GUARD_BYTE`] on drop.
@@ -73,12 +111,13 @@ impl SecureBuffer {
         Self { data: bytes }
     }
 
-    /// Overwrites every byte with [`GUARD_BYTE`].
+    /// Overwrites every byte of the allocation with [`GUARD_BYTE`], including
+    /// spare capacity past the length.
     pub fn zeroize(&mut self) {
-        self.data.fill(GUARD_BYTE);
+        zeroize_vec(&mut self.data);
     }
 
-    /// Whether every byte is the guard byte.
+    /// Whether every live byte is the guard byte.
     pub fn is_zeroized(&self) -> bool {
         self.data.iter().all(|byte| *byte == GUARD_BYTE)
     }
@@ -165,7 +204,7 @@ impl SecureText {
 
 impl Drop for SecureText {
     fn drop(&mut self) {
-        self.bytes.fill(GUARD_BYTE);
+        zeroize_vec(&mut self.bytes);
         ZEROIZED_ON_DROP.with(|counter| counter.set(counter.get() + 1));
     }
 }

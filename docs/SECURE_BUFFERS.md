@@ -5,6 +5,11 @@ A buffer is overwritten with `GUARD_BYTE` when it is dropped, so a frame, a
 recognized phrase, or a sealed cache value cannot be read back from freed
 memory.
 
+The overwrite covers the whole allocation, not only the live length. A `Vec`
+or `String` that was truncated keeps its tail bytes in spare capacity until the
+allocation is reused, and `SecureText` accepts any `String`; writing only
+`len` bytes would free that tail unzeroized.
+
 This is a memory-hygiene control, not a security boundary. It reduces the
 window in which content sits in freed allocations; it does not make capture
 safe, and it is not a substitute for not storing content at all.
@@ -16,8 +21,9 @@ safe, and it is not a substitute for not storing content at all.
 | `SecureBuffer` | bytes | Pixels, ciphertext, any byte string |
 | `SecureText` | UTF-8 bytes | Recognized text, captions |
 
-Both own a `Vec<u8>`, fill it with `GUARD_BYTE` on drop, and implement `Debug`
-by printing the **length** and nothing else. Neither implements a logging
+Both own a `Vec<u8>`, fill it with `GUARD_BYTE` on drop — live bytes and spare
+capacity alike — and implement `Debug` by printing the **length** and nothing
+else. Neither implements a logging
 format: `SecureText` deliberately has no `Display`, so `{}` and `.to_string()`
 cannot be used to emit content. Read it through `as_str` at the point of use.
 
@@ -40,12 +46,14 @@ across the workspace rather than one per crate.
 
 A correct zeroize is invisible, which makes it hard to test. The buffers count
 their own drops on a thread-local counter, exposed as `zeroized_on_drop` and
-reset with `reset_zeroized_on_drop`. Both are `#[doc(hidden)]`: they are a test
-hook, not an API. Thread-local means parallel tests cannot race on a shared
-counter.
+reset with `reset_zeroized_on_drop`. A second counter, `zeroized_bytes`, counts
+every byte the buffers overwrite, so a test can show that spare capacity was
+covered and not just the live length; `reset_zeroized_bytes` clears it. All
+four are `#[doc(hidden)]`: they are test hooks, not an API. Thread-local means
+parallel tests cannot race on a shared counter.
 
-A test proves the overwrite by dropping a buffer and asserting the counter
-moved; it does not read freed memory, which would be undefined behaviour.
+A test proves the overwrite by dropping a buffer and asserting a counter moved;
+it does not read freed memory, which would be undefined behaviour.
 
 ## Where it is used
 
