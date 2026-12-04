@@ -3,7 +3,9 @@
 //! Content that must not survive its owner is stored in these buffers. A
 //! buffer is overwritten with [`GUARD_BYTE`] when it is dropped, spare
 //! capacity included, so a frame, a recognized phrase, or a sealed cache value
-//! cannot be read back from freed memory.
+//! is overwritten before its allocation is freed. This is source-level
+//! hygiene, not a guarantee against an optimizer eliding the stores; see
+//! [`../../../docs/SECURE_BUFFERS.md`](../../../docs/SECURE_BUFFERS.md).
 //!
 //! Safe Rust cannot reach into a [`String`]'s allocation, so [`SecureText`] is
 //! byte-backed rather than a `String` and hands out a `&str` only while it is
@@ -47,7 +49,8 @@ pub fn reset_zeroized_on_drop() {
 /// including an explicit [`SecureBuffer::zeroize`] and every drop.
 ///
 /// A test hook: it shows that the whole allocation was overwritten, not just
-/// the live bytes.
+/// the live bytes. Writes are counted, not distinct bytes, so a buffer that is
+/// zeroized explicitly and then dropped is counted twice.
 #[doc(hidden)]
 pub fn zeroized_bytes() -> usize {
     ZEROIZED_BYTES.with(|counter| counter.get())

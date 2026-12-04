@@ -2,8 +2,9 @@
 
 Content that must not survive its owner is stored in `curbcut_core::secure`.
 A buffer is overwritten with `GUARD_BYTE` when it is dropped, so a frame, a
-recognized phrase, or a sealed cache value cannot be read back from freed
-memory.
+recognized phrase, or a sealed cache value is overwritten before its allocation
+is freed. This is source-level hygiene: the stores are not volatile, so an
+optimizer may still elide a write to memory that is about to be freed.
 
 The overwrite covers the whole allocation, not only the live length. A `Vec`
 or `String` that was truncated keeps its tail bytes in spare capacity until the
@@ -47,8 +48,10 @@ across the workspace rather than one per crate.
 A correct zeroize is invisible, which makes it hard to test. The buffers count
 their own drops on a thread-local counter, exposed as `zeroized_on_drop` and
 reset with `reset_zeroized_on_drop`. A second counter, `zeroized_bytes`, counts
-every byte the buffers overwrite, so a test can show that spare capacity was
-covered and not just the live length; `reset_zeroized_bytes` clears it. All
+every byte the `curbcut-core` buffers overwrite, so a test can show that spare
+capacity was covered and not just the live length; `reset_zeroized_bytes`
+clears it. It counts writes, not distinct bytes, so an explicit `zeroize`
+followed by a drop counts the allocation twice. All
 four are `#[doc(hidden)]`: they are test hooks, not an API. Thread-local means
 parallel tests cannot race on a shared counter.
 
