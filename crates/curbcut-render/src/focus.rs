@@ -131,7 +131,7 @@ fn clamp_top(target: i32, band: u32, screen: Rect) -> i32 {
     target.clamp(screen.y, max_top)
 }
 
-/// Clamps a magnification to `1.0..=8.0`, mapping NaN to the default `1.0`.
+/// Clamps a magnification to `1.0..=8.0`, mapping NaN to `1.0`.
 fn clamp_magnification(value: f64) -> f64 {
     if value.is_nan() {
         1.0
@@ -156,7 +156,8 @@ impl FocusLens {
     /// Creates a lens.
     ///
     /// `magnification` is clamped to `1.0..=8.0`, with a NaN value mapped to
-    /// `1.0`; `lead_px` to `0..=64`, and `dead_zone_px` to `0..=64`.
+    /// `1.0`, the lower bound and the identity; `lead_px` to `0..=64`, and
+    /// `dead_zone_px` to `0..=64`.
     pub fn new(magnification: f64, lead_px: i32, dead_zone_px: i32, motion: MotionMode) -> Self {
         Self {
             magnification: clamp_magnification(magnification),
@@ -176,7 +177,7 @@ impl FocusLens {
 
     /// Sets the magnification, clamped to `1.0..=8.0`.
     ///
-    /// A NaN value is mapped to `1.0`, the default and the lower bound.
+    /// A NaN value is mapped to `1.0`, the lower bound and the identity.
     pub fn set_magnification(&mut self, magnification: f64) {
         self.magnification = clamp_magnification(magnification);
     }

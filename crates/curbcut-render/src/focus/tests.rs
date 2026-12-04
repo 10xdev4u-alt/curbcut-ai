@@ -120,9 +120,9 @@ fn magnification_is_clamped() {
 }
 
 #[test]
-fn a_non_finite_magnification_falls_back_to_the_default() {
-    // `f64::clamp` lets NaN through, but 1.0 is the default and the documented
-    // floor, so a NaN lens must still magnify the whole screen.
+fn a_nan_magnification_falls_back_to_one() {
+    // `f64::clamp` lets NaN through. 1.0 is the lower bound and the identity
+    // magnification, so a NaN lens must still magnify the whole screen.
     let mut lens = FocusLens::new(f64::NAN, 0, 0, MotionMode::Full);
     lens.update(Point::new(50, 50), screen());
     assert_eq!(lens.source_rect(screen()), Some(Rect::new(0, 0, 100, 100)));
