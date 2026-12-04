@@ -36,6 +36,37 @@ fn the_config_has_sane_defaults() {
 }
 
 #[test]
+fn a_nan_threshold_falls_back_to_its_default() {
+    // `f32::clamp` passes NaN, and every comparison with NaN is false, so a
+    // NaN threshold widens matching instead of disabling it.
+    let config = MergeConfig::new(f32::NAN, f32::NAN, DEFAULT_VISION_ID_START);
+
+    // IoU 0.1 is below the default 0.3 floor, so the pair must not match.
+    let engine = MergeEngine::new(config);
+    let a = element(1, 0, 0, 100, 50, Role::Button);
+    let v = detection(0, 0, 100, 5, Role::Button);
+    let report = engine.merge(app(), &[a], std::slice::from_ref(&v));
+    assert_eq!(report.matched(), 0, "a weak overlap must not match");
+    assert_eq!(report.a11y_only(), 1);
+    assert_eq!(report.vision_only(), 1);
+
+    // IoU 2/3 is above the default 0.5 agreement point, so the a11y rect wins
+    // and no rect conflict is recorded.
+    let a = element(1, 0, 0, 100, 100, Role::Button);
+    let v = detection(10, 0, 100, 80, Role::Button);
+    let report = engine.merge(app(), &[a], std::slice::from_ref(&v));
+    assert_eq!(report.matched(), 1);
+    assert_eq!(report.conflicts(), 0);
+    assert_eq!(
+        report.elements()[0].element().rect,
+        Rect::new(0, 0, 100, 100)
+    );
+
+    assert_eq!(config.min_iou(), DEFAULT_MIN_IOU);
+    assert_eq!(config.rect_conflict_iou(), DEFAULT_RECT_CONFLICT_IOU);
+}
+
+#[test]
 fn role_compatibility_is_family_based() {
     assert_eq!(
         role_compatibility(&Role::Button, &Role::Button),
