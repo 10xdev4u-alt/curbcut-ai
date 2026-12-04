@@ -255,6 +255,37 @@ fn progress_ratio_clamps_an_out_of_range_index() {
 }
 
 #[test]
+fn progress_handles_an_index_at_usize_max() {
+    // `Progress::new` is public and the docs promise an out-of-range index
+    // clamps to 1.0. `current + 1` must not overflow on the way there.
+    let far = Progress::new(usize::MAX, 3);
+    assert_eq!(far.ratio(), 1.0, "an out-of-range index clamps to 1.0");
+    assert_eq!(far.percent(), 100.0);
+    assert!(
+        !far.is_last(),
+        "a saturating index past the end is not the last step"
+    );
+    assert_eq!(
+        far.step_number(),
+        usize::MAX,
+        "the raw index saturates rather than wrapping"
+    );
+    assert_eq!(far.label(), format!("Step {} of 3", usize::MAX));
+
+    let at_end = Progress::new(usize::MAX - 1, usize::MAX);
+    assert!(at_end.is_last(), "the last representable step is the last");
+    assert_eq!(at_end.ratio(), 1.0);
+
+    // `usize::MAX` is out of range even when `total` is `usize::MAX`; a
+    // saturating increment would wrongly make this the last step.
+    let out_of_range = Progress::new(usize::MAX, usize::MAX);
+    assert!(
+        !out_of_range.is_last(),
+        "an index whose increment overflows is past the end, not last"
+    );
+}
+
+#[test]
 fn an_empty_flow_shows_nothing() {
     let mut session = OneStepSession::new(Flow::empty());
     assert!(session.flow().is_empty());
