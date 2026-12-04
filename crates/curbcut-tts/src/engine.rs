@@ -89,8 +89,15 @@ impl Utterance {
     }
 
     /// Sets the speaking rate, clamped to `0.5..=2.0`.
+    ///
+    /// A NaN rate falls back to `1.0`, the default, because `f32::clamp`
+    /// passes NaN and a non-finite rate would reach every engine.
     pub fn with_rate(mut self, rate: f32) -> Self {
-        self.rate = rate.clamp(0.5, 2.0);
+        self.rate = if rate.is_nan() {
+            1.0
+        } else {
+            rate.clamp(0.5, 2.0)
+        };
         self
     }
 
@@ -307,9 +314,10 @@ impl ScriptEngine {
 /// overflowing.
 fn fallback_duration_ms(words: u64, rate: f32) -> u64 {
     const MILLI: u64 = 1_000;
-    // `Utterance::with_rate` clamps to 0.5..=2.0, but a non-finite value can
-    // still reach `rate()`. Normalise it here; the clamp below keeps the
-    // divisor in 500..=2000 for every other value, so it can never be zero.
+    // `Utterance::with_rate` clamps to 0.5..=2.0 and maps NaN to 1.0, so a
+    // finite rate is the only one that reaches this function. Normalise any
+    // non-finite value anyway; the clamp below keeps the divisor in
+    // 500..=2000, so it can never be zero.
     let rate = if rate.is_finite() { rate } else { 1.0 };
     let base = 120_u64.saturating_add(words.saturating_mul(40));
     let rate_milli = ((rate * MILLI as f32).round() as u64).clamp(500, 2_000);
