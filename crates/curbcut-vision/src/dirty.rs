@@ -115,14 +115,18 @@ fn luma(rgba: &[u8]) -> u8 {
 
 /// Mean luma of each grid cell, row-major.
 ///
-/// Returns `None` when either dimension is zero or the frame is shorter than
-/// `width * height` RGBA pixels. Alpha is ignored.
+/// Returns `None` when either dimension is zero, when the declared pixel count
+/// or its byte length does not fit in `usize`, or when the frame is shorter
+/// than `width * height` RGBA pixels. The size check uses checked arithmetic,
+/// so a frame whose reported dimensions are absurd is refused rather than
+/// overflowing the check or indexing past the slice. Alpha is ignored.
 pub fn cell_means(frame: &[u8], width: u32, height: u32, config: &DirtyConfig) -> Option<Vec<u8>> {
     if width == 0 || height == 0 {
         return None;
     }
-    let pixels = width as usize * height as usize;
-    if frame.len() < pixels * RGBA_BYTES {
+    let pixels = (width as usize).checked_mul(height as usize)?;
+    let needed = pixels.checked_mul(RGBA_BYTES)?;
+    if frame.len() < needed {
         return None;
     }
     let cols = config.grid_cols as usize;
@@ -264,8 +268,9 @@ fn diff_means(
 ///
 /// The configuration is clamped, so a zero grid dimension or threshold cannot
 /// produce a `NaN` fraction or report every cell changed. Returns `None` when
-/// either dimension is zero or either frame is shorter than `width * height`
-/// RGBA pixels. A cell is changed when the absolute difference of its mean luma
+/// either dimension is zero, either frame is shorter than `width * height`
+/// RGBA pixels, or the declared size's byte length does not fit in `usize`.
+/// A cell is changed when the absolute difference of its mean luma
 /// reaches [`DirtyConfig::change_threshold`].
 pub fn diff(
     previous: &[u8],

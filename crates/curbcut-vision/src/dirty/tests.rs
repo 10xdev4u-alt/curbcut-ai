@@ -437,3 +437,26 @@ fn the_document_describes_the_trigger() {
     assert!(doc.contains("ReanalysisTrigger"));
     assert!(!doc.contains(CANARY));
 }
+
+#[test]
+fn a_frame_whose_declared_pixel_count_overflows_is_refused() {
+    // 2^31 x 2^31 is 2^62 pixels; four bytes each is 2^64, which does not fit
+    // in `usize`. A tiny slice with these declared dimensions must be refused,
+    // not panic in the size check or read out of bounds.
+    let dim = 1u32 << 31;
+    let frame = [0u8; 4];
+    assert!(
+        cell_means(&frame, dim, dim, &config()).is_none(),
+        "a frame shorter than its declared pixel count is not measurable"
+    );
+    assert!(
+        diff(&frame, &frame, dim, dim, &config()).is_none(),
+        "diff must refuse the same frame"
+    );
+
+    let mut trigger = ReanalysisTrigger::new(config());
+    assert!(
+        trigger.observe(&frame, dim, dim).is_none(),
+        "a malformed first frame must not crash the trigger"
+    );
+}
