@@ -308,11 +308,14 @@ impl Progress {
     }
 
     /// The one-based step number, or 0 when the flow is empty.
+    ///
+    /// `current` is a public constructor argument, so the increment saturates
+    /// at `usize::MAX` rather than overflowing.
     pub const fn step_number(self) -> usize {
         if self.total == 0 {
             0
         } else {
-            self.current + 1
+            self.current.saturating_add(1)
         }
     }
 
@@ -325,7 +328,7 @@ impl Progress {
         if self.total == 0 {
             0.0
         } else {
-            ((self.current + 1) as f32 / self.total as f32).clamp(0.0, 1.0)
+            (self.current.saturating_add(1) as f32 / self.total as f32).clamp(0.0, 1.0)
         }
     }
 
@@ -341,7 +344,7 @@ impl Progress {
 
     /// Whether the visible step is the last.
     pub const fn is_last(self) -> bool {
-        self.total != 0 && self.current + 1 == self.total
+        self.total != 0 && self.current.saturating_add(1) == self.total
     }
 
     /// Whether the flow is empty.
