@@ -83,7 +83,8 @@ no-content-logging canary enforces this.
   two regions, and separation of distinct columns;
 - a change below the threshold and a significance floor;
 - a frame smaller than the grid producing no zero-area rectangle;
-- truncated frames and zero dimensions rejected;
+- truncated frames, zero dimensions, and a declared pixel count whose byte
+  length cannot fit in `usize` rejected;
 - config clamping, including an oversized grid and the significance floor;
 - the public `diff` clamping a zero grid and threshold;
 - the first frame triggering, a static screen never retriggering, a
