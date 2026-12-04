@@ -268,8 +268,9 @@ fn diff_means(
 ///
 /// The configuration is clamped, so a zero grid dimension or threshold cannot
 /// produce a `NaN` fraction or report every cell changed. Returns `None` when
-/// either dimension is zero or either frame is shorter than `width * height`
-/// RGBA pixels. A cell is changed when the absolute difference of its mean luma
+/// either dimension is zero, either frame is shorter than `width * height`
+/// RGBA pixels, or the declared size's byte length does not fit in `usize`.
+/// A cell is changed when the absolute difference of its mean luma
 /// reaches [`DirtyConfig::change_threshold`].
 pub fn diff(
     previous: &[u8],
