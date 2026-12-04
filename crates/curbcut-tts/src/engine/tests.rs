@@ -130,6 +130,21 @@ fn a_nan_rate_falls_back_to_the_default() {
 }
 
 #[test]
+fn the_duration_normalises_a_non_finite_rate() {
+    // `with_rate` maps NaN to 1.0, so this branch is defensive. Keep it, and
+    // prove it: without it a NaN rate would cast to 0 and the clamp would
+    // treat it as 0.5x, doubling the duration instead of staying neutral.
+    assert_eq!(
+        fallback_duration_ms(2, f32::NAN),
+        fallback_duration_ms(2, 1.0)
+    );
+    assert_eq!(
+        fallback_duration_ms(2, f32::INFINITY),
+        fallback_duration_ms(2, 1.0)
+    );
+}
+
+#[test]
 fn an_empty_utterance_is_recognised() {
     assert!(utterance("").is_empty());
     assert!(utterance("   \n ").is_empty());
