@@ -343,8 +343,15 @@ impl Progress {
     }
 
     /// Whether the visible step is the last.
+    ///
+    /// A `current` whose increment does not fit in `usize` is past the end, not
+    /// last: `Progress::new(usize::MAX, usize::MAX)` is out of range exactly as
+    /// `Progress::new(3, 3)` is, so both report `false`.
     pub const fn is_last(self) -> bool {
-        self.total != 0 && self.current.saturating_add(1) == self.total
+        match self.current.checked_add(1) {
+            Some(next) => next == self.total,
+            None => false,
+        }
     }
 
     /// Whether the flow is empty.

@@ -275,6 +275,14 @@ fn progress_handles_an_index_at_usize_max() {
     let at_end = Progress::new(usize::MAX - 1, usize::MAX);
     assert!(at_end.is_last(), "the last representable step is the last");
     assert_eq!(at_end.ratio(), 1.0);
+
+    // `usize::MAX` is out of range even when `total` is `usize::MAX`; a
+    // saturating increment would wrongly make this the last step.
+    let out_of_range = Progress::new(usize::MAX, usize::MAX);
+    assert!(
+        !out_of_range.is_last(),
+        "an index whose increment overflows is past the end, not last"
+    );
 }
 
 #[test]
