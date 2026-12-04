@@ -71,6 +71,53 @@ fn as_mut_slice_writes_and_the_buffer_still_zeroizes_on_drop() {
     assert_eq!(zeroized_on_drop(), 1);
 }
 
+/// Builds a vector of `len` live bytes whose allocation still holds `spare`
+/// bytes of the original content past the length.
+fn truncated_bytes(original: &[u8], len: usize) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(original.len());
+    bytes.extend_from_slice(original);
+    bytes.truncate(len);
+    assert!(bytes.capacity() > len, "the case needs spare capacity");
+    bytes
+}
+
+#[test]
+fn dropping_a_buffer_overwrites_the_spare_capacity() {
+    reset_zeroized_bytes();
+    let bytes = truncated_bytes(b"SECRET-TAIL", 6);
+    let capacity = bytes.capacity();
+    let buffer = SecureBuffer::from_vec(bytes);
+    assert_eq!(buffer.len(), 6);
+    drop(buffer);
+    assert_eq!(
+        zeroized_bytes(),
+        capacity,
+        "the spare capacity must be overwritten, not just the live bytes"
+    );
+}
+
+#[test]
+fn an_explicit_zeroize_overwrites_the_spare_capacity() {
+    reset_zeroized_bytes();
+    let bytes = truncated_bytes(b"SECRET-TAIL", 6);
+    let capacity = bytes.capacity();
+    let mut buffer = SecureBuffer::from_vec(bytes);
+    buffer.zeroize();
+    assert_eq!(zeroized_bytes(), capacity);
+    assert!(buffer.is_zeroized());
+}
+
+#[test]
+fn dropping_a_truncated_text_overwrites_the_spare_capacity() {
+    reset_zeroized_bytes();
+    let mut text = String::from("SECRET-TEXT-9F3A");
+    text.truncate(6);
+    let capacity = text.capacity();
+    assert!(capacity > 6, "the case needs spare capacity");
+    drop(SecureText::new(text));
+    assert_eq!(zeroized_bytes(), capacity);
+}
+
 #[test]
 fn a_text_buffer_round_trips_utf8() {
     let text = SecureText::new("héllo wörld");
