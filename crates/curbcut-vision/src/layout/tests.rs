@@ -319,3 +319,26 @@ fn the_documented_rules_match_the_code() {
         );
     }
 }
+
+#[test]
+fn the_centre_is_the_floor_midpoint_on_both_axes() {
+    // Positive control: the midpoint of a non-negative rect is unchanged and
+    // rules out `center` returning the top-left corner. The negative case
+    // checks both axes: truncation would return the exclusive right/bottom
+    // edge instead of the only pixel.
+    assert_eq!(center(Rect::new(10, 10, 2, 2)), Point::new(11, 11));
+    assert_eq!(center(Rect::new(-192, -200, 1, 1)), Point::new(-192, -200));
+}
+
+#[test]
+fn a_one_pixel_wide_nav_element_on_a_negative_origin_viewport_is_assigned() {
+    // Integer division truncates toward zero, so on a negative-origin
+    // (multi-monitor) viewport a one-pixel-wide element's computed centre
+    // landed on its exclusive right edge, outside the region it defines.
+    let viewport = Rect::new(-200, -200, 400, 400);
+    let analyzer = LayoutAnalyzer::new(viewport, LayoutConfig::default());
+    let analysis = analyzer.analyze(&graph(vec![element(1, -192, -200, 1, 400)]));
+    assert_eq!(kinds(&analysis), [RegionKind::Nav]);
+    assert_eq!(analysis.reading_order(), [ElementId(1)]);
+    assert_eq!(analysis.region_of(ElementId(1)), Some(RegionKind::Nav));
+}

@@ -535,10 +535,15 @@ fn make_rect(x: i64, y: i64, right: i64, bottom: i64) -> Option<Rect> {
 }
 
 /// The centre of a rectangle.
+///
+/// Floor division keeps the centre inside the rectangle even on a
+/// negative-origin viewport. Truncating toward zero (`/`) sends a one-pixel
+/// rectangle whose left edge is negative to its exclusive right edge, outside
+/// itself.
 fn center(rect: Rect) -> Point {
     Point::new(
-        ((rect.x as i64 + rect.right() as i64) / 2) as i32,
-        ((rect.y as i64 + rect.bottom() as i64) / 2) as i32,
+        ((rect.x as i64 + rect.right() as i64).div_euclid(2)) as i32,
+        ((rect.y as i64 + rect.bottom() as i64).div_euclid(2)) as i32,
     )
 }
 
