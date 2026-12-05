@@ -723,3 +723,20 @@ fn the_documented_rules_match_the_code() {
         assert!(doc.contains(word), "docs/MERGE.md does not state `{word}`");
     }
 }
+
+#[test]
+fn a_role_conflict_description_does_not_echo_an_unknown_raw_role() {
+    // A raw platform role is free-form text, so the diagnostic panel must not
+    // reproduce it even when a caller builds a role conflict directly.
+    let raw = "CC-ROLE-SECRET-aX9";
+    let described = ConflictValue::role(&Role::Unknown(raw.to_string())).describe();
+    assert_eq!(described, "<unknown>");
+    let conflict = MergeConflict::new(
+        MergeProperty::Role,
+        ConflictValue::role(&Role::Unknown(raw.to_string())),
+        ConflictValue::role(&Role::Button),
+    );
+    let sentence = conflict.describe();
+    assert!(!sentence.contains(raw), "{sentence}");
+    assert_eq!(sentence, "role: a11y=<unknown>, vision=button");
+}

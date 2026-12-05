@@ -313,7 +313,7 @@ impl ConflictValue {
     /// A short, content-free description.
     pub fn describe(&self) -> String {
         match self {
-            Self::Role(role) => role.as_str().to_string(),
+            Self::Role(role) => format!("{role}"),
             Self::Rect(rect) => format!("{},{} {}x{}", rect.x, rect.y, rect.width, rect.height),
             Self::Content { len, hash } => format!("{len} bytes (hash {hash})"),
             Self::State(state) => format!("{:?}", state),

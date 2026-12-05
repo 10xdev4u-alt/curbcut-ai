@@ -194,7 +194,12 @@ fn dimension(value: i64) -> u32 {
 }
 
 /// The semantic role of an element.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+///
+/// [`Role::Unknown`] keeps the raw platform role so a profile can match it, but
+/// it is a free-form string from the accessibility tree. `as_str` is the
+/// accessor for it; `Debug` prints its length and `Display` prints `<unknown>`,
+/// never the text.
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Role {
     /// A button.
     Button,
@@ -275,9 +280,58 @@ impl Role {
     }
 }
 
-impl fmt::Display for Role {
+impl fmt::Debug for Role {
+    /// Prints the variant name; an unknown role prints its raw string's length.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
+        match self {
+            Role::Unknown(raw) => f
+                .debug_struct("Unknown")
+                .field("raw_len", &raw.len())
+                .finish(),
+            Role::Button => f.write_str("Button"),
+            Role::Link => f.write_str("Link"),
+            Role::TextField => f.write_str("TextField"),
+            Role::Checkbox => f.write_str("Checkbox"),
+            Role::Radio => f.write_str("Radio"),
+            Role::Switch => f.write_str("Switch"),
+            Role::MenuItem => f.write_str("MenuItem"),
+            Role::Tab => f.write_str("Tab"),
+            Role::Dialog => f.write_str("Dialog"),
+            Role::Alert => f.write_str("Alert"),
+            Role::Image => f.write_str("Image"),
+            Role::Icon => f.write_str("Icon"),
+            Role::StaticText => f.write_str("StaticText"),
+            Role::Heading => f.write_str("Heading"),
+            Role::List => f.write_str("List"),
+            Role::ListItem => f.write_str("ListItem"),
+            Role::Table => f.write_str("Table"),
+        }
+    }
+}
+
+impl fmt::Display for Role {
+    /// The stable name for a known role; `<unknown>` for a raw platform role.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Role::Unknown(_) => f.write_str("<unknown>"),
+            Role::Button => f.write_str("button"),
+            Role::Link => f.write_str("link"),
+            Role::TextField => f.write_str("text_field"),
+            Role::Checkbox => f.write_str("checkbox"),
+            Role::Radio => f.write_str("radio"),
+            Role::Switch => f.write_str("switch"),
+            Role::MenuItem => f.write_str("menu_item"),
+            Role::Tab => f.write_str("tab"),
+            Role::Dialog => f.write_str("dialog"),
+            Role::Alert => f.write_str("alert"),
+            Role::Image => f.write_str("image"),
+            Role::Icon => f.write_str("icon"),
+            Role::StaticText => f.write_str("static_text"),
+            Role::Heading => f.write_str("heading"),
+            Role::List => f.write_str("list"),
+            Role::ListItem => f.write_str("list_item"),
+            Role::Table => f.write_str("table"),
+        }
     }
 }
 
@@ -1123,5 +1177,19 @@ mod tests {
         assert_eq!(provenance.source, both);
         assert_eq!(provenance.confidence, 0.0);
         assert_eq!(Provenance::from_sources(both, 2.5).confidence, 1.0);
+    }
+
+    #[test]
+    fn an_unknown_role_never_prints_its_raw_string() {
+        let raw = "CC-ROLE-SECRET-aX9";
+        let role = Role::Unknown(raw.to_string());
+        let debug = format!("{role:?}");
+        let display = format!("{role}");
+        assert_eq!(debug, "Unknown { raw_len: 18 }");
+        assert_eq!(display, "<unknown>");
+        assert_eq!(role.as_str(), raw, "the accessor still keeps the raw role");
+        // Known roles format exactly as before.
+        assert_eq!(format!("{:?}", Role::Button), "Button");
+        assert_eq!(format!("{}", Role::Button), "button");
     }
 }
