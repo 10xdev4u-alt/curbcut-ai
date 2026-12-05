@@ -219,9 +219,9 @@ assertion that formats one of them cannot leak the content either. The hash is
 the core redactor's keyless `RedactMode::Hash`: deterministic, so the same value
 correlates across dumps, but recoverable offline for low-entropy values. It is
 for correlation, not protection; see [`docs/HASHES.md`](HASHES.md).
-`the_dump_contains_neither_secret` seeds two known secrets and asserts neither
-appears, and `the_debug_forms_print_lengths_not_content` does the same for
-`Debug`.
+`the_dump_contains_neither_secret` seeds a name, a label, and a value and asserts
+none of the three appears, and `the_debug_forms_print_lengths_not_content` does
+the same for `Debug`.
 
 ## The benchmark
 

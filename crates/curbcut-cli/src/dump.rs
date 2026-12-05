@@ -1,8 +1,10 @@
 //! The redacted debug dump.
 //!
 //! [`DumpGraph::dump`] prints **lengths and hashes only**. It never prints a
-//! name, label, or value. The hash is the core redactor's keyless hash, so a
-//! repeated value correlates across dumps but cannot be read back.
+//! name, label, or value. The hash is the core redactor's keyless hash: it
+//! correlates repeated values across dumps, and it is recoverable offline for
+//! low-entropy values, so it is for correlation, never protection. See
+//! [`../../../docs/HASHES.md`](../../../docs/HASHES.md).
 //!
 //! [`DumpNode`] and [`DumpGraph`] implement `Debug` by hand for the same
 //! reason: a log line or a failed assertion that formats the type must print
@@ -87,7 +89,9 @@ impl DumpGraph {
     /// A redacted, content-free rendering.
     ///
     /// Every content field is replaced by its length and its hash. The hash is
-    /// keyless and deterministic, so it correlates without revealing.
+    /// keyless and deterministic, so it correlates repeated values; for
+    /// low-entropy values it is recoverable offline, which is why it is
+    /// correlation rather than protection.
     pub fn dump(&self) -> String {
         let mut redactor = Redactor::new().with_mode(RedactMode::Hash);
         redactor.add_secret(&self.name);
@@ -211,6 +215,8 @@ mod tests {
         let graph = DumpGraph::new("CC-DUMP-SECRET-NAME", vec![node]);
         let rendered = format!("{graph:?}");
         assert!(!rendered.contains("CC-DUMP-SECRET-NAME"), "{rendered}");
+        assert!(!rendered.contains("CC-DUMP-SECRET-LABEL"), "{rendered}");
+        assert!(!rendered.contains("CC-DUMP-SECRET-VALUE"), "{rendered}");
         assert!(rendered.contains("name_len: 19"), "{rendered}");
     }
 }
