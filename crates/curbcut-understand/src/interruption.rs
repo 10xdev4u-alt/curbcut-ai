@@ -293,11 +293,18 @@ pub fn detect_interruptions(screen: Rect, graph: &ScreenGraph) -> Vec<Interrupti
     InterruptionDetector::new(screen).detect(graph)
 }
 
-/// The centre of a rectangle, saturated so a huge rect cannot overflow.
+/// The centre of a rectangle, widened to `i64` before summing.
+///
+/// The floor midpoint lies inside the rectangle whenever `right() > x` and
+/// `bottom() > y`; a degenerate axis has no inside point to reach. Casting the
+/// width to `i32` first wraps a width above `i32::MAX` negative, and adding
+/// half the width saturates at `i32::MAX`, the exclusive right edge. Truncating
+/// division also sends an odd sum on a negative-origin one-pixel rectangle to
+/// its exclusive right edge.
 fn center(rect: Rect) -> Point {
     Point::new(
-        rect.x.saturating_add(rect.width as i32 / 2),
-        rect.y.saturating_add(rect.height as i32 / 2),
+        ((rect.x as i64 + rect.right() as i64).div_euclid(2)) as i32,
+        ((rect.y as i64 + rect.bottom() as i64).div_euclid(2)) as i32,
     )
 }
 
