@@ -209,6 +209,27 @@ fn dropped_is_reported_in_reading_order() {
 }
 
 #[test]
+fn a_degenerate_viewport_still_reports_dropped_in_reading_order() {
+    // A viewport whose far edge leaves the `i32` range drops everything on the
+    // early path. That path must keep the reading-order contract too, not sort
+    // by id: ids 50 and 100 are out of reading order here.
+    let viewport = Rect::new(0, 0, u32::MAX, 10);
+    let elements = [
+        element(100, 0, 5, Size::new(20, 20), Size::new(20, 20)),
+        element(2, 0, 1, Size::new(20, 20), Size::new(20, 20)),
+        element(50, 0, 9, Size::new(20, 20), Size::new(20, 20)),
+    ];
+
+    let solution = place_tiles(viewport, &elements, SolveOptions::default());
+
+    assert!(solution.placed.is_empty());
+    assert_eq!(
+        solution.dropped,
+        vec![ElementId(2), ElementId(100), ElementId(50)]
+    );
+}
+
+#[test]
 fn extreme_viewport_edges_are_total() {
     let elements = [element(1, 0, 0, Size::new(10, 10), Size::new(10, 10))];
     for viewport in [
