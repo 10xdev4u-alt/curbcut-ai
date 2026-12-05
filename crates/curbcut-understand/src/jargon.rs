@@ -14,8 +14,9 @@
 //!   [`AcronymMatch`] carries no expansion; the caller decides what to show.
 //!
 //! The dictionary stores terms and expansions, which are dictionary data. The
-//! expander stores nothing: [`expand_acronyms`] returns offsets and expansions
-//! and never retains the text it read.
+//! expander keeps nothing beyond the matches it returns: [`expand_acronyms`]
+//! returns offsets, the matched token, and its expansion, and
+//! [`AcronymMatch`]'s `Debug` prints lengths and offsets, not the token.
 
 use std::fmt;
 
