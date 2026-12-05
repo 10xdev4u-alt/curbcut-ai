@@ -224,7 +224,7 @@ pub fn place_tiles(
     // `Rect::right` and `Rect::bottom` can describe, so nothing is placed.
     if viewport.is_empty() || right > i64::from(i32::MAX) || bottom > i64::from(i32::MAX) {
         solution.dropped = elements.iter().map(|element| element.id).collect();
-        solution.dropped.sort_by_key(|id| id.get());
+        sort_dropped_in_reading_order(&mut solution.dropped, elements);
         return solution;
     }
 
@@ -304,14 +304,24 @@ pub fn place_tiles(
 
     // The contract is reading order, not id order, so a consumer can walk the
     // dropped list in the same sequence it walked the input.
-    solution.dropped.sort_by_key(|id| {
+    sort_dropped_in_reading_order(&mut solution.dropped, elements);
+    solution
+}
+
+/// Sorts `dropped` into `(reading_order, id)` order.
+///
+/// Both the laid-out path and the degenerate-viewport early return must report
+/// dropped ids in reading order, so they share this one helper instead of each
+/// carrying a copy that can drift. An id with no matching element sorts by
+/// `u32::MAX`, which keeps the order deterministic instead of panicking.
+fn sort_dropped_in_reading_order(dropped: &mut [ElementId], elements: &[LayoutElement]) {
+    dropped.sort_by_key(|id| {
         let reading_order = elements
             .iter()
             .find(|element| element.id == *id)
             .map_or(u32::MAX, |element| element.reading_order);
         (reading_order, id.get())
     });
-    solution
 }
 
 /// A word with a measured advance width.
