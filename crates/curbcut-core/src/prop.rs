@@ -182,6 +182,9 @@ impl Deadline {
     }
 
     /// The budget left. Zero once spent, `Duration::MAX` when it never expires.
+    ///
+    /// Add the result with a checked or saturating operation: no `Instant` can
+    /// represent `now + Duration::MAX`.
     pub fn remaining(&self) -> Duration {
         match self.0 {
             Some(deadline) => deadline.saturating_duration_since(Instant::now()),
@@ -414,6 +417,6 @@ mod tests {
         // duration it is given, so this is a public input.
         let deadline = Deadline::new(Duration::MAX);
         assert!(!deadline.expired());
-        assert!(deadline.remaining() > Duration::from_secs(60));
+        assert_eq!(deadline.remaining(), Duration::MAX);
     }
 }
