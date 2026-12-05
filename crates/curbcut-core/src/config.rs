@@ -368,9 +368,10 @@ impl Shortcut {
 
 /// The number of a function-key name, `f1`..`f12`.
 ///
-/// The tail must be all ASCII digits. `u8::from_str` also accepts a leading
-/// sign, so without this check `f+1` would parse as 1 and name the same key as
-/// `f1`. Leading zeros are still accepted, so `f01` is `f1`.
+/// `name` is expected to be lowercase, which both call sites guarantee. The
+/// tail must be all ASCII digits. `u8::from_str` also accepts a leading sign, so
+/// without this check `f+1` would parse as 1 and name the same key as `f1`.
+/// Leading zeros are still accepted, so `f01` is `f1`.
 fn function_key_number(name: &str) -> Option<u8> {
     let digits = name.strip_prefix('f')?;
     if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -1366,6 +1367,17 @@ confirm_actions = true
         assert!(
             shortcut.validate("panic_key").is_err(),
             "Shortcut::validate must reject f+1"
+        );
+        assert!(
+            Config::from_toml("panic_key = [\"f+1\"]\n").is_err(),
+            "the array form must reject f+1 before commit"
+        );
+        // The shorthand splits on `+`, so the same text is two keys, not one
+        // malformed key; it is not a way to name f1.
+        let shorthand = Config::from_toml("panic_key = \"f+1\"\n").expect("two single keys");
+        assert_eq!(
+            shorthand.panic_key.keys,
+            vec!["f".to_string(), "1".to_string()]
         );
     }
 }
