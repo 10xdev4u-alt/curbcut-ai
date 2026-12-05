@@ -4,6 +4,12 @@
 //! Every buffer is overwritten with [`GUARD_BYTE`] when released or reused, so
 //! a stale frame cannot be read back after it leaves the ring.
 //!
+//! A ring also enforces a time window: [`RingBuffer::push`] drops frames older
+//! than `retention` relative to the newest capture time, and
+//! [`RingBuffer::prune`] does the same for a caller-supplied `now`. The slot
+//! count is only a ceiling; retention is what keeps the window short when
+//! capture stalls or slows.
+//!
 //! `mlock` is attempted through an [`MlockBackend`]. Safe, dependency-free Rust
 //! cannot issue the `mlock(2)` syscall, so the default backend is [`NoMlock`]
 //! and reports [`MlockStatus::Unsupported`]. A platform adapter supplies a real
@@ -218,6 +224,8 @@ pub struct RingBuffer {
     slots: Vec<Slot>,
     capacity: usize,
     budget_bytes: usize,
+    /// How long a frame may stay after the newest capture time.
+    retention: Duration,
     head: usize,
     next_id: u64,
     occupied: usize,
@@ -230,6 +238,9 @@ pub struct RingBuffer {
 
 impl RingBuffer {
     /// Creates a ring with `capacity` slots and a byte budget.
+    ///
+    /// The retention window is [`RING_SECONDS`]; use [`RingBuffer::with_fps`]
+    /// to size the window from the capture rate and duration.
     ///
     /// # Errors
     ///
@@ -261,6 +272,7 @@ impl RingBuffer {
                 .collect(),
             capacity,
             budget_bytes,
+            retention: Duration::from_secs(u64::from(RING_SECONDS)),
             head: 0,
             next_id: 0,
             occupied: 0,
@@ -273,6 +285,8 @@ impl RingBuffer {
     }
 
     /// Creates a ring sized for `seconds` at `fps`.
+    ///
+    /// The retention window is also `seconds`.
     ///
     /// # Errors
     ///
@@ -296,11 +310,18 @@ impl RingBuffer {
             .ok_or_else(|| CurbCutError::InvalidInput {
                 field: "fps * seconds".to_string(),
             })?;
-        Self::new(capacity, budget_bytes, mlock)
+        let mut ring = Self::new(capacity, budget_bytes, mlock)?;
+        ring.retention = Duration::from_secs(u64::from(seconds));
+        Ok(ring)
     }
 
-    /// Inserts a frame, evicting the oldest frames when the byte budget or the
-    /// slot capacity requires it.
+    /// Inserts a frame, evicting frames that have reached the end of the
+    /// retention window and then any that the byte budget or the slot capacity
+    /// requires.
+    ///
+    /// The window is measured from `meta.captured_at`, so a capture stall drops
+    /// stale frames instead of keeping them until the slot count wraps. A
+    /// backward timestamp never evicts extra frames.
     ///
     /// The ring assigns the frame id; `meta.id` is ignored.
     ///
@@ -326,6 +347,7 @@ impl RingBuffer {
             });
         }
 
+        self.prune(meta.captured_at);
         while self.occupied == self.capacity
             || (self.occupied > 0 && self.resident_bytes.saturating_add(len) > self.budget_bytes)
         {
@@ -427,6 +449,32 @@ impl RingBuffer {
     /// Bytes counted as locked.
     pub fn mlock_locked_bytes(&self) -> usize {
         self.mlock_locked_bytes
+    }
+
+    /// How long a frame may stay after the newest capture time.
+    pub fn retention(&self) -> Duration {
+        self.retention
+    }
+
+    /// Drops every frame that is at least `retention` old.
+    ///
+    /// A frame that reaches the window boundary is evicted, so a two-second
+    /// window holds frames with an age strictly below two seconds.
+    /// [`RingBuffer::push`] calls this with the newest capture time, so
+    /// `prune` is only needed when capture stops but reads continue.
+    pub fn prune(&mut self, now: Duration) {
+        while self.occupied > 0 {
+            let index = self.head;
+            let Some(meta) = self.slots[index].meta.as_ref() else {
+                break;
+            };
+            if now.saturating_sub(meta.captured_at) < self.retention {
+                break;
+            }
+            self.clear_slot(index);
+            self.head = (self.head + 1) % self.capacity;
+            self.overwritten += 1;
+        }
     }
 
     /// Snapshot of the counters.
@@ -769,6 +817,74 @@ mod tests {
             state.dirty.load(Ordering::Relaxed),
             0,
             "every evicted range was scrubbed before unlock"
+        );
+    }
+
+    fn meta_at(id: u64, captured_at: Duration) -> FrameMeta {
+        FrameMeta {
+            captured_at,
+            ..meta(id)
+        }
+    }
+
+    #[test]
+    fn a_frame_older_than_the_retention_window_is_evicted() {
+        let mut ring = RingBuffer::with_fps(30, 2, 1 << 20, Box::new(NoMlock)).expect("ring");
+        let old = ring
+            .push(&[1u8; 8], meta_at(0, Duration::ZERO))
+            .expect("push");
+        ring.push(&[2u8; 8], meta_at(1, Duration::from_secs(10)))
+            .expect("push");
+        assert_eq!(
+            ring.len(),
+            1,
+            "the frame from 0 ms is older than the two-second window"
+        );
+        assert!(ring.get(old).is_none());
+        assert_eq!(ring.overwritten(), 1);
+    }
+
+    #[test]
+    fn prune_drops_frames_that_reach_the_window_boundary() {
+        let mut ring = RingBuffer::with_fps(30, 2, 1 << 20, Box::new(NoMlock)).expect("ring");
+        ring.push(&[1u8; 8], meta_at(0, Duration::ZERO))
+            .expect("push");
+        ring.push(&[2u8; 8], meta_at(1, Duration::from_millis(1500)))
+            .expect("push");
+        ring.prune(Duration::from_millis(1_999));
+        assert_eq!(ring.len(), 2, "both frames are inside the window");
+        ring.prune(Duration::from_millis(2_000));
+        assert_eq!(ring.len(), 1, "a frame exactly two seconds old is gone");
+        assert!(ring.get(FrameId(0)).is_none());
+        assert!(ring.get(FrameId(1)).is_some());
+    }
+
+    #[test]
+    fn a_backward_capture_time_does_not_evict_newer_frames() {
+        let mut ring = RingBuffer::with_fps(30, 2, 1 << 20, Box::new(NoMlock)).expect("ring");
+        ring.push(&[1u8; 8], meta_at(0, Duration::from_secs(5)))
+            .expect("push");
+        ring.push(&[2u8; 8], meta_at(1, Duration::from_secs(1)))
+            .expect("push");
+        assert_eq!(
+            ring.len(),
+            2,
+            "a late, older frame must not evict a newer one"
+        );
+    }
+
+    #[test]
+    fn with_fps_sets_the_retention_window() {
+        let ring = RingBuffer::with_fps(30, 5, 1 << 20, Box::new(NoMlock)).expect("ring");
+        assert_eq!(ring.retention(), Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_default_ring_uses_the_published_window() {
+        let ring = ring(4, 1024);
+        assert_eq!(
+            ring.retention(),
+            Duration::from_secs(u64::from(RING_SECONDS))
         );
     }
 }
