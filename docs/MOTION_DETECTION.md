@@ -11,8 +11,8 @@ Motion is a changed-sample fraction: a region is compared by
 
 `MotionClassifier::classify(score, rect, roles)` checks, in order:
 
-1. **Static** — the changed fraction is `NaN` or below `motion_threshold`
-   (default `0.08`).
+1. **Static** — the changed fraction is `NaN`, not positive, or below
+   `motion_threshold` (default `0.08`).
 2. **Countdown** — the region is small in both change and area: the changed
    fraction is at most `countdown_max_ratio` (default `0.15`) and a non-empty
    region covers at most `countdown_max_area_ratio` (default `0.08`) of the
@@ -21,7 +21,9 @@ Motion is a changed-sample fraction: a region is compared by
 4. **Autoplay** — anything else that moved.
 
 `countdown_max_ratio` sits above `motion_threshold` on purpose: a region below
-the motion threshold is static and never reaches classification.
+the motion threshold is static and never reaches classification. A score of zero
+is always static, even when `motion_threshold` is `0.0`, so an unchanged region
+is never classified as moving or reported.
 
 ## Reporting
 

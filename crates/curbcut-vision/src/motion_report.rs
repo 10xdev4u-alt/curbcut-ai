@@ -94,7 +94,11 @@ impl MotionClass {
 /// Thresholds for [`MotionClassifier`] and [`MotionDetector`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct MotionConfig {
-    /// Changed-sample fraction at or above which a region is moving.
+    /// Changed-sample fraction at or above which a region is moving, except
+    /// that a non-positive score is always static.
+    ///
+    /// A zero score is static even when this threshold is `0.0`, so an
+    /// unchanged region is never classified as moving.
     pub motion_threshold: f32,
     /// Largest changed fraction still read as a countdown.
     pub countdown_max_ratio: f32,
@@ -175,10 +179,11 @@ impl MotionClassifier {
 
     /// Classifies one observation.
     ///
-    /// A `NaN` score is static: it is not evidence of motion, and letting it
-    /// fall through would make it look like a small change.
+    /// A `NaN` or non-positive score is static: it is not evidence of motion,
+    /// and letting it fall through would make it look like a small change. Zero
+    /// changed samples is not motion at any threshold, including `0.0`.
     pub fn classify(&self, score: f32, rect: Rect, roles: &[Role]) -> MotionClass {
-        if score.is_nan() || score < self.config.motion_threshold {
+        if score.is_nan() || score <= 0.0 || score < self.config.motion_threshold {
             return MotionClass::Static;
         }
         if self.is_countdown(score, rect) {

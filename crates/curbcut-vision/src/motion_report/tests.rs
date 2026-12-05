@@ -340,3 +340,35 @@ fn the_documented_rules_match_the_code() {
         );
     }
 }
+
+#[test]
+fn a_zero_threshold_still_calls_an_unmoved_region_static() {
+    // `MotionConfig::clamped` accepts `0.0..=1.0`, so a zero threshold is a
+    // legal setting. Zero changed samples is not motion at any threshold: the
+    // docs promise that a region which never moves is never reported.
+    let config = MotionConfig {
+        motion_threshold: 0.0,
+        ..MotionConfig::default()
+    };
+    let classifier = MotionClassifier::with_config(screen(), config.clone());
+    assert_eq!(
+        classifier.classify(0.0, Rect::new(400, 400, 40, 40), &[]),
+        MotionClass::Static,
+        "a zero score is not motion"
+    );
+    assert_eq!(
+        classifier.classify(0.09375, Rect::new(400, 400, 40, 40), &[]),
+        MotionClass::Countdown,
+        "a zero threshold still detects a changed region"
+    );
+
+    let mut detector = MotionDetector::new(screen(), config);
+    let pixels = gradient(0);
+    let rect = Rect::new(400, 400, 40, 40);
+    for step in 0..10 {
+        assert!(
+            observe(&mut detector, rect, &[], &pixels).is_none(),
+            "identical frame {step} was reported"
+        );
+    }
+}
