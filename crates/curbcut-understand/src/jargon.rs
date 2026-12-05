@@ -14,8 +14,9 @@
 //!   [`AcronymMatch`] carries no expansion; the caller decides what to show.
 //!
 //! The dictionary stores terms and expansions, which are dictionary data. The
-//! expander stores nothing: [`expand_acronyms`] returns offsets and expansions
-//! and never retains the text it read.
+//! expander keeps nothing beyond the matches it returns: [`expand_acronyms`]
+//! returns offsets, the matched token, and its expansion, and
+//! [`AcronymMatch`]'s `Debug` prints lengths and offsets, not the token.
 
 use std::fmt;
 
@@ -267,13 +268,27 @@ fn builtin_entries() -> Vec<JargonEntry> {
 }
 
 /// An acronym found in a text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AcronymMatch {
     token: String,
     start: usize,
     end: usize,
     expansion: Option<String>,
     source: Option<EntrySource>,
+}
+
+impl fmt::Debug for AcronymMatch {
+    /// Prints offsets, the token length, and the expansion length, never the
+    /// token or the expansion text.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AcronymMatch")
+            .field("token_len", &self.token.len())
+            .field("start", &self.start)
+            .field("end", &self.end)
+            .field("expansion_len", &self.expansion.as_ref().map(String::len))
+            .field("source", &self.source)
+            .finish()
+    }
 }
 
 impl AcronymMatch {
@@ -335,7 +350,9 @@ pub fn is_acronym_token(token: &str) -> bool {
 /// Expands every acronym in a text, in order of appearance.
 ///
 /// Unknown acronyms are returned with no expansion, so the caller can flag them
-/// rather than guess. The function is pure: it retains nothing.
+/// rather than guess. The function is pure: it retains nothing beyond the
+/// matches it returns, and [`AcronymMatch`]'s `Debug` prints lengths and
+/// offsets, not the token.
 pub fn expand_acronyms(
     text: &str,
     dictionary: &JargonDictionary,

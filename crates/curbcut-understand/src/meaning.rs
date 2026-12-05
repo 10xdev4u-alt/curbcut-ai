@@ -15,7 +15,8 @@
 //!   5 more" cannot be reduced to "5 items" and still pass.
 //! - **Rejection is counted, not quoted.** [`MeaningReport`] holds counts in
 //!   four categories; [`RejectionLog`] accumulates them. No token from the
-//!   screen is stored or logged.
+//!   screen is stored or logged, and [`MeaningSimplification`]'s `Debug`
+//!   prints only the text length.
 //! - **The original is the fallback.** [`MeaningChecker::rewrite`] returns the
 //!   candidate only when [`MeaningDecision::Preserved`]; otherwise it returns
 //!   the original.
@@ -245,12 +246,28 @@ impl MeaningDecision {
 }
 
 /// What a caller may show after a rewrite.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum MeaningSimplification {
     /// The rewrite kept every fact.
     Simplified(String),
     /// The rewrite was rejected; show the original.
     Original(String),
+}
+
+impl fmt::Debug for MeaningSimplification {
+    /// Prints the variant and the text length, never the text.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Simplified(text) => f
+                .debug_struct("Simplified")
+                .field("text_len", &text.len())
+                .finish(),
+            Self::Original(text) => f
+                .debug_struct("Original")
+                .field("text_len", &text.len())
+                .finish(),
+        }
+    }
 }
 
 impl MeaningSimplification {
