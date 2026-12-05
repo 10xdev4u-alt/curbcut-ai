@@ -164,22 +164,29 @@ impl std::error::Error for Failure {}
 
 /// A wall-clock budget for a run.
 #[derive(Debug, Clone, Copy)]
-pub struct Deadline(Instant);
+pub struct Deadline(Option<Instant>);
 
 impl Deadline {
     /// A budget of `budget` from now.
+    ///
+    /// A budget so large that `now + budget` is not representable never
+    /// expires, so a caller asking for an effectively uncapped run does not
+    /// panic on the addition.
     pub fn new(budget: Duration) -> Self {
-        Self(Instant::now() + budget)
+        Self(Instant::now().checked_add(budget))
     }
 
     /// Whether the budget is spent.
     pub fn expired(&self) -> bool {
-        Instant::now() >= self.0
+        self.0.is_some_and(|deadline| Instant::now() >= deadline)
     }
 
-    /// The budget left. Zero once spent.
+    /// The budget left. Zero once spent, `Duration::MAX` when it never expires.
     pub fn remaining(&self) -> Duration {
-        self.0.saturating_duration_since(Instant::now())
+        match self.0 {
+            Some(deadline) => deadline.saturating_duration_since(Instant::now()),
+            None => Duration::MAX,
+        }
     }
 }
 
@@ -398,5 +405,15 @@ mod tests {
         assert_eq!(case_budget(NAME, 7), 7);
         std::env::remove_var(NAME);
         assert_eq!(case_budget(NAME, 9), 9);
+    }
+
+    #[test]
+    fn a_huge_budget_does_not_overflow_the_deadline() {
+        // A caller asking for an "effectively uncapped" budget must not panic;
+        // the deadline simply never expires. `run_budgeted` forwards whatever
+        // duration it is given, so this is a public input.
+        let deadline = Deadline::new(Duration::MAX);
+        assert!(!deadline.expired());
+        assert!(deadline.remaining() > Duration::from_secs(60));
     }
 }
