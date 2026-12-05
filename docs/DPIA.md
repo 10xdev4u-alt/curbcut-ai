@@ -36,10 +36,11 @@ content can contain other people's data, which is addressed as R-01.
 
 ### Data flows
 
-1. Screen frames are captured into a bounded memory ring and discarded within
-   two seconds. The window is enforced on every push and on an explicit prune,
-   so a reader that continues after capture stops prunes before reading. Frames
-   are never written to disk and never leave the device.
+1. Screen frames are captured into a bounded memory ring. The two-second
+   window is enforced on every accepted push and on an explicit prune; it is
+   not a wall-clock timer, so nothing expires while neither runs, and a reader
+   that continues after capture stops must prune before reading. Frames are
+   never written to disk and never leave the device.
 2. Derived values stay in memory. OCR text and captions use zeroizing buffers;
    element-graph labels and text are plain memory that lives only for the session
    and is discarded with it. No derived content is written to disk.

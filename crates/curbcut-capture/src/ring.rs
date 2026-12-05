@@ -479,17 +479,26 @@ impl RingBuffer {
     /// `prune` is needed when capture stops but reads continue. Callers must
     /// call it on the read path while idle; readers cannot prune themselves.
     pub fn prune(&mut self, now: Duration) {
+        let occupied = self.occupied;
         let mut survivors = 0usize;
-        let mut dropped = 0u64;
-        for offset in 0..self.occupied {
+        for offset in 0..occupied {
             let index = (self.head + offset) % self.capacity;
-            let expired = self.slots[index]
-                .meta
-                .as_ref()
-                .is_some_and(|meta| now.saturating_sub(meta.captured_at) >= self.retention);
+            let expired = match (&self.slots[index].frame, &self.slots[index].meta) {
+                (Some(_), Some(meta)) => now.saturating_sub(meta.captured_at) >= self.retention,
+                // A frame with no metadata cannot be proven fresh, so drop it.
+                (Some(_), None) => true,
+                // A hollow slot from an interrupted earlier prune holds no
+                // frame; it is neither a survivor nor a newly dropped frame.
+                (None, _) => {
+                    self.clear_slot_frame(index);
+                    continue;
+                }
+            };
             if expired {
-                self.clear_slot(index);
-                dropped += 1;
+                // Count before the fallible call: the frame is already taken,
+                // so a panic here must not make the drop uncounted.
+                self.overwritten += 1;
+                self.clear_slot_frame(index);
                 continue;
             }
             if offset != survivors {
@@ -506,8 +515,9 @@ impl RingBuffer {
             }
             survivors += 1;
         }
+        // Rebuilt once, after the loop, so a panic in `clear_slot_frame` leaves
+        // the previous span intact for a retry to revisit.
         self.occupied = survivors;
-        self.overwritten += dropped;
     }
 
     /// Snapshot of the counters.
@@ -533,34 +543,48 @@ impl RingBuffer {
         self.overwritten += 1;
     }
 
-    fn clear_slot(&mut self, index: usize) {
-        let taken = self.slots.get_mut(index).map(|slot| {
-            let frame = slot.frame.take();
-            let locked_bytes = std::mem::take(&mut slot.locked_bytes);
-            (frame, locked_bytes)
-        });
+    /// Removes the frame at `index`, zeroizing it before the lock is released,
+    /// and reconciles the byte counters. Returns whether a frame was present.
+    ///
+    /// `occupied` is deliberately left alone: [`RingBuffer::prune`] rebuilds it
+    /// once after its loop, so an `unlock` that panics mid-prune cannot shrink
+    /// the occupied region past a frame the retry still has to visit.
+    fn clear_slot_frame(&mut self, index: usize) -> bool {
+        let taken = match self.slots.get_mut(index) {
+            Some(slot) => {
+                let frame = slot.frame.take();
+                let locked_bytes = std::mem::take(&mut slot.locked_bytes);
+                slot.meta = None;
+                (frame, locked_bytes)
+            }
+            None => return false,
+        };
         match taken {
-            Some((Some(mut frame), locked_bytes)) => {
+            (Some(mut frame), locked_bytes) => {
                 let len = frame.len();
-                // Zeroize before unlock so the backend observes a scrubbed range,
-                // and so the guard byte is in place even if unlock panics.
+                // Zeroize before unlock so the backend observes a scrubbed range.
                 frame.zeroize();
+                // Reconcile before the fallible call: if `unlock` panics, the
+                // frame is already gone and must not stay counted.
+                self.mlock_locked_bytes = self.mlock_locked_bytes.saturating_sub(locked_bytes);
+                self.resident_bytes = self.resident_bytes.saturating_sub(len);
                 if locked_bytes > 0 {
                     self.mlock.unlock(frame.as_slice());
                 }
-                self.mlock_locked_bytes = self.mlock_locked_bytes.saturating_sub(locked_bytes);
-                self.resident_bytes = self.resident_bytes.saturating_sub(len);
-                self.occupied = self.occupied.saturating_sub(1);
+                true
             }
-            // Unreachable through `push`, which sets the frame and the lock
-            // count together, but the count is still reconciled.
-            Some((None, locked_bytes)) => {
+            // A phantom lock count with no frame; reconcile it without
+            // pretending a frame left.
+            (None, locked_bytes) => {
                 self.mlock_locked_bytes = self.mlock_locked_bytes.saturating_sub(locked_bytes);
+                false
             }
-            None => {}
         }
-        if let Some(slot) = self.slots.get_mut(index) {
-            slot.meta = None;
+    }
+
+    fn clear_slot(&mut self, index: usize) {
+        if self.clear_slot_frame(index) {
+            self.occupied = self.occupied.saturating_sub(1);
         }
     }
 }
@@ -948,25 +972,37 @@ mod tests {
 
     #[test]
     fn prune_compacts_survivors_and_keeps_them_readable() {
-        // A@5s, B@1s, C@4.5s; retention 2 s. At 6 s A and C are inside the
-        // window and B is not, so both a leading and a middle slot are kept.
+        // A@9s, B@8s, C@9s; retention 2 s. Every push-prune sees an age of at
+        // most 1 s, so all three survive until the explicit prune at 10 s. Only
+        // then is B (age 2 s) dropped, and its slot must be closed by moving C
+        // from offset 2 to offset 1. This is the compaction path the earlier
+        // 5s/1s/4.5s timings never reached, because push already dropped B.
         let mut ring = RingBuffer::with_fps(30, 2, 1 << 20, Box::new(NoMlock)).expect("ring");
-        ring.push(&[1u8; 8], meta_at(0, Duration::from_secs(5)))
+        ring.push(&[1u8; 8], meta_at(0, Duration::from_secs(9)))
             .expect("push");
-        ring.push(&[2u8; 8], meta_at(1, Duration::from_secs(1)))
+        ring.push(&[2u8; 8], meta_at(1, Duration::from_secs(8)))
             .expect("push");
-        ring.push(&[3u8; 8], meta_at(2, Duration::from_millis(4_500)))
+        ring.push(&[3u8; 8], meta_at(2, Duration::from_secs(9)))
             .expect("push");
-        ring.prune(Duration::from_secs(6));
+        assert_eq!(ring.len(), 3, "no push-prune dropped a frame");
+        assert_eq!(ring.overwritten(), 0, "the explicit prune does the work");
+        ring.prune(Duration::from_secs(10));
         assert_eq!(ring.len(), 2);
         let ids: Vec<u64> = ring.iter().map(|(_, meta)| meta.id.0).collect();
         assert_eq!(ids, vec![0, 2], "survivors are compacted in order");
         assert_eq!(ring.resident_bytes(), 16, "the dropped frame's bytes left");
+        assert_eq!(ring.overwritten(), 1, "only B was dropped");
         // A push after compaction reuses the free slot, not an overwritten one.
-        ring.push(&[4u8; 8], meta_at(3, Duration::from_millis(6_100)))
+        ring.push(&[4u8; 8], meta_at(3, Duration::from_millis(10_100)))
             .expect("push");
         assert_eq!(ring.len(), 3);
         assert!(ring.get(FrameId(3)).is_some());
+        let ids: Vec<u64> = ring.iter().map(|(_, meta)| meta.id.0).collect();
+        assert_eq!(
+            ids,
+            vec![0, 2, 3],
+            "the new frame lands after the survivors"
+        );
     }
 
     #[test]
@@ -1006,6 +1042,106 @@ mod tests {
             "every pruned range was scrubbed before unlock"
         );
         assert_eq!(ring.mlock_locked_bytes(), 0);
+    }
+
+    /// Panics inside `unlock` on the chosen call, then stops panicking so a
+    /// retry can finish. Used to model a backend whose unlock unwinds.
+    #[derive(Debug)]
+    struct PanicOnUnlock {
+        state: std::sync::Arc<ProbeState>,
+        calls: AtomicUsize,
+        panic_on: AtomicUsize,
+    }
+
+    impl MlockBackend for PanicOnUnlock {
+        fn lock(&self, _data: &[u8]) -> MlockStatus {
+            MlockStatus::Locked
+        }
+
+        fn unlock(&self, data: &[u8]) {
+            let call = self.calls.fetch_add(1, Ordering::Relaxed) + 1;
+            self.state.unlocks.fetch_add(1, Ordering::Relaxed);
+            if !data.iter().all(|byte| *byte == GUARD_BYTE) {
+                self.state.dirty.fetch_add(1, Ordering::Relaxed);
+            }
+            if call == self.panic_on.load(Ordering::Relaxed) {
+                panic!("the mlock backend unwound mid-prune");
+            }
+        }
+    }
+
+    #[test]
+    fn a_prune_that_unwinds_mid_loop_can_be_retried_cleanly() {
+        // A@8, B@9, C@8, D@9; retention 2 s; prune at 10 s drops A then C.
+        // Unlock panics on the second drop (C), after B has already been
+        // compacted into A's slot. The retry must see the same four slots,
+        // skip the two hollow ones, keep B and D, and leave the counters and
+        // iteration consistent.
+        let probe = PanicOnUnlock {
+            state: std::sync::Arc::new(ProbeState::default()),
+            calls: AtomicUsize::new(0),
+            panic_on: AtomicUsize::new(2),
+        };
+        let state = probe.state.clone();
+        let mut ring = RingBuffer::new(4, 1 << 20, Box::new(probe)).expect("ring");
+        ring.push(&[1u8; 8], meta_at(0, Duration::from_secs(8)))
+            .expect("push");
+        ring.push(&[2u8; 8], meta_at(1, Duration::from_secs(9)))
+            .expect("push");
+        ring.push(&[3u8; 8], meta_at(2, Duration::from_secs(8)))
+            .expect("push");
+        ring.push(&[4u8; 8], meta_at(3, Duration::from_secs(9)))
+            .expect("push");
+
+        let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            ring.prune(Duration::from_secs(10));
+        }));
+        assert!(unwound.is_err(), "the backend unwound as arranged");
+
+        // Heal with a second prune, then assert every reader agrees.
+        ring.prune(Duration::from_secs(10));
+        assert_eq!(ring.len(), 2, "only B and D survive");
+        let ids: Vec<u64> = ring.iter().map(|(_, meta)| meta.id.0).collect();
+        assert_eq!(ids, vec![1, 3], "the survivors are readable, in order");
+        assert_eq!(
+            ring.latest().map(|(_, meta)| meta.id.0),
+            Some(3),
+            "the newest survivor is still latest"
+        );
+        assert_eq!(
+            ring.resident_bytes(),
+            16,
+            "the counters match the survivors"
+        );
+        assert_eq!(
+            ring.mlock_locked_bytes(),
+            16,
+            "no phantom lock outlives its frame"
+        );
+        assert_eq!(ring.overwritten(), 2, "each dropped frame is counted once");
+        assert_eq!(
+            state.dirty.load(Ordering::Relaxed),
+            0,
+            "every released range was scrubbed first"
+        );
+        for dropped in [0u64, 2] {
+            assert!(
+                ring.get(FrameId(dropped)).is_none(),
+                "dropped frames are gone"
+            );
+        }
+        for kept in [1u64, 3] {
+            assert!(
+                ring.get(FrameId(kept)).is_some(),
+                "kept frames are readable"
+            );
+        }
+        // A later push reuses the freed slots without disturbing the survivors.
+        ring.push(&[5u8; 8], meta_at(4, Duration::from_secs(10)))
+            .expect("push");
+        assert_eq!(ring.len(), 3);
+        let ids: Vec<u64> = ring.iter().map(|(_, meta)| meta.id.0).collect();
+        assert_eq!(ids, vec![1, 3, 4]);
     }
 
     #[test]
