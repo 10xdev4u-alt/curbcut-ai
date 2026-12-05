@@ -47,10 +47,10 @@ below `low`. A rate strictly between the two does nothing.
 limit of `16`. `AdaptationConfig::clamp` repairs a configuration: a reversed
 level range or rate range is swapped, a zero step becomes one, a rate is
 clamped to `0.0..=1.0`, and a zero history limit becomes one. A non-finite rate
-is replaced by its default before the range swap, because `f32::clamp` passes
-`NaN` through and a `NaN` comparison would otherwise swap the pair and disable
-one direction. The learner clamps on construction, so the stored configuration
-is always valid.
+is replaced by its default before the range swap: `f32::clamp` passes `NaN`
+through, a `NaN` comparison would swap the pair and disable one direction, and
+an infinite rate would otherwise clamp to the `0.0`/`1.0` edge. The learner
+clamps on construction, so the stored configuration is always valid.
 
 Two limits are independent and the learner does not reconcile them:
 

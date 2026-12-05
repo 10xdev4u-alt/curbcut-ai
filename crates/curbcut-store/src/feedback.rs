@@ -297,18 +297,19 @@ impl AdaptationConfig {
     /// A reversed level range is swapped, a reversed rate range is swapped, a
     /// zero step becomes one, rates are clamped to `0.0..=1.0`, and a zero
     /// history limit becomes one. A non-finite rate is replaced by its default
-    /// before the range swap, because `f32::clamp` passes `NaN` through and a
-    /// `NaN` comparison would otherwise silently swap the pair.
+    /// before the range swap: `f32::clamp` passes `NaN` through, a `NaN`
+    /// comparison would silently swap the pair, and an infinite rate would
+    /// otherwise clamp to the `0.0`/`1.0` edge.
     pub fn clamp(self) -> Self {
-        let high = if self.high.is_nan() {
-            DEFAULT_HIGH
-        } else {
+        let high = if self.high.is_finite() {
             self.high
-        };
-        let low = if self.low.is_nan() {
-            DEFAULT_LOW
         } else {
+            DEFAULT_HIGH
+        };
+        let low = if self.low.is_finite() {
             self.low
+        } else {
+            DEFAULT_LOW
         };
         let (min_level, max_level) = if self.min_level <= self.max_level {
             (self.min_level, self.max_level)
