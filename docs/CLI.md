@@ -213,11 +213,15 @@ nodes=3
 node id=1 label_len=6 label_hash=[3a506cb501761960] value_len=12 value_hash=[5b9e6051ae9cd006]
 ```
 
-It never prints a name, label, or value. The hash is the core redactor's keyless
-`RedactMode::Hash`: deterministic, so the same value correlates across dumps,
-but recoverable offline for low-entropy values. It is for correlation, not
-protection; see [`docs/HASHES.md`](HASHES.md). `the_dump_contains_neither_secret`
-seeds two known secrets and asserts neither appears.
+It never prints a name, label, or value. `DumpNode` and `DumpGraph` implement
+`Debug` by hand and print ids and lengths only, so a log line or a failed
+assertion that formats one of them cannot leak the content either. The hash is
+the core redactor's keyless `RedactMode::Hash`: deterministic, so the same value
+correlates across dumps, but recoverable offline for low-entropy values. It is
+for correlation, not protection; see [`docs/HASHES.md`](HASHES.md).
+`the_dump_contains_neither_secret` seeds a name, a label, and a value and asserts
+none of the three appears, and `the_debug_forms_print_lengths_not_content` does
+the same for `Debug`.
 
 ## The benchmark
 
