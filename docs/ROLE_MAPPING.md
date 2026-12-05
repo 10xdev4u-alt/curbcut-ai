@@ -107,9 +107,11 @@
 
 A raw role absent from the table becomes `Role::Unknown(raw)`. The raw
 string is preserved, so an unmapped role is flagged in the provenance
-panel rather than dropped. Container chrome with no core equivalent
-(for example `AXScrollBar`, `ProgressBar`, `scroll-bar`) is deliberately
-left unmapped.
+panel rather than dropped. It is free-form text from the platform, so
+`as_str` is the only way to read it back; `Debug` prints the variant and
+the string's length, and `Display` prints `<unknown>`. Container chrome
+with no core equivalent (for example `AXScrollBar`, `ProgressBar`,
+`scroll-bar`) is deliberately left unmapped.
 
 ## State mapping
 
