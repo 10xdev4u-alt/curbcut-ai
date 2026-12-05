@@ -938,10 +938,10 @@ fn best_element(rect: Rect, elements: &[Element]) -> Option<ElementId> {
 
 /// The centre of a rectangle, widened to `i64` before summing.
 ///
-/// Floor division keeps the centre inside the rectangle on a negative-origin
-/// viewport. Truncating toward zero (`/`) sends the centre of a one-pixel
-/// rectangle with a negative left edge to its exclusive right edge, so a
-/// dense container would miss an interactive child that sits on its edge.
+/// Floor division keeps the centre of a non-empty rectangle inside it on a
+/// negative-origin viewport. Truncating toward zero (`/`) sends the centre of a
+/// one-pixel rectangle with a negative left edge to its exclusive right edge,
+/// so a dense container would miss an interactive child that sits on its edge.
 fn centre(rect: Rect) -> Point {
     Point::new(
         ((rect.x as i64 + rect.right() as i64).div_euclid(2)) as i32,

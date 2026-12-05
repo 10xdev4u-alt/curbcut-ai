@@ -781,23 +781,37 @@ fn the_centre_is_the_floor_midpoint_on_both_axes() {
     // right/bottom edge instead of the only pixel.
     assert_eq!(centre(Rect::new(10, 10, 2, 2)), Point::new(11, 11));
     assert_eq!(centre(Rect::new(-192, -200, 1, 1)), Point::new(-192, -200));
+    // Saturated edges: `Rect::right` and `Rect::bottom` clamp to `i32::MAX`,
+    // so a centre computed as `origin + half the width` would land on the
+    // exclusive edge and escape the rect.
+    assert_eq!(
+        centre(Rect::new(0, 0, u32::MAX, u32::MAX)),
+        Point::new(i32::MAX / 2, i32::MAX / 2)
+    );
+    assert_eq!(
+        centre(Rect::new(i32::MAX - 10, i32::MAX - 10, 100, 100)),
+        Point::new(i32::MAX - 5, i32::MAX - 5)
+    );
 }
 
 #[test]
-fn a_one_pixel_interactive_element_on_a_negative_origin_is_counted() {
-    // The container spans x in [-200, -191). The only interactive element is
-    // one pixel wide at x = -192. Its centre must be -192 (inside) not -191
-    // (the exclusive right edge), or the container looks empty.
+fn a_negative_origin_container_counts_a_one_pixel_child_on_the_y_axis() {
+    // Same defect on the vertical axis: the container spans y in [-200, -191)
+    // and the only child is one pixel tall at y = -192. The integration case
+    // for x has an even y sum, so this test is what exercises the y axis end to
+    // end through `dense_container_facts`.
     let elements = vec![
-        container(1, -200, -200, 9, 400),
-        button(2, -192, -200, 1, 400, "item"),
+        container(1, -200, -200, 400, 9),
+        button(2, -200, -192, 400, 1, "item"),
     ];
     let graph = graph(elements);
-    let flags = RuleFlags {
-        dense_menu_threshold: 1,
-        ..RuleFlags::default()
-    };
-    let engine = RuleEngine::new(RuleToggles::new(), flags);
+    let engine = RuleEngine::new(
+        RuleToggles::new(),
+        RuleFlags {
+            dense_menu_threshold: 1,
+            ..RuleFlags::default()
+        },
+    );
     let facts = engine.facts(&RuleContext::from_graph(&graph));
     assert_eq!(
         facts,
