@@ -772,3 +772,65 @@ fn doc_states_the_rule_catalog_and_the_toggles() {
         );
     }
 }
+
+#[test]
+fn the_centre_is_the_floor_midpoint_on_both_axes() {
+    // Positive control: the midpoint of a non-negative rect is unchanged and
+    // rules out `centre` returning the top-left corner. The negative case
+    // checks both axes: truncation toward zero returns the exclusive
+    // right/bottom edge instead of the only pixel.
+    assert_eq!(centre(Rect::new(10, 10, 2, 2)), Point::new(11, 11));
+    assert_eq!(centre(Rect::new(-192, -200, 1, 1)), Point::new(-192, -200));
+}
+
+#[test]
+fn a_one_pixel_interactive_element_on_a_negative_origin_is_counted() {
+    // The container spans x in [-200, -191). The only interactive element is
+    // one pixel wide at x = -192. Its centre must be -192 (inside) not -191
+    // (the exclusive right edge), or the container looks empty.
+    let elements = vec![
+        container(1, -200, -200, 9, 400),
+        button(2, -192, -200, 1, 400, "item"),
+    ];
+    let graph = graph(elements);
+    let flags = RuleFlags {
+        dense_menu_threshold: 1,
+        ..RuleFlags::default()
+    };
+    let engine = RuleEngine::new(RuleToggles::new(), flags);
+    let facts = engine.facts(&RuleContext::from_graph(&graph));
+    assert_eq!(
+        facts,
+        vec![Fact::DenseContainer {
+            id: ElementId(1),
+            interactive: 1,
+        }]
+    );
+}
+
+#[test]
+fn a_negative_origin_container_counts_a_one_pixel_child() {
+    // A one-pixel child inside a container whose left edge is negative: floor
+    // division keeps the centre inside, truncation sends it to the exclusive
+    // right edge, which `Rect::contains` rejects.
+    let elements = vec![
+        container(1, -200, -200, 9, 400),
+        button(2, -192, -200, 1, 400, "item"),
+    ];
+    let graph = graph(elements);
+    let engine = RuleEngine::new(
+        RuleToggles::new(),
+        RuleFlags {
+            dense_menu_threshold: 1,
+            ..RuleFlags::default()
+        },
+    );
+    let facts = engine.facts(&RuleContext::from_graph(&graph));
+    assert_eq!(
+        facts,
+        vec![Fact::DenseContainer {
+            id: ElementId(1),
+            interactive: 1,
+        }]
+    );
+}
