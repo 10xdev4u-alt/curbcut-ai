@@ -623,3 +623,52 @@ fn extreme_benign_geometries_keep_stable_tracks() {
     );
     assert_eq!(tracker.last_scroll_delta(), Point::default());
 }
+
+#[test]
+fn a_partially_covered_region_is_reanalyzed() {
+    // `docs/STABILITY.md` says a region skips re-analysis only when a live
+    // track *covers* it. Partial overlap leaves part of the region stale, so
+    // it must be re-analyzed. `intersects` accepted any overlap.
+    let mut tracker = StabilityTracker::default();
+    tracker.update(0, &[obs("save", 0, 0, 100, 50)]);
+
+    assert!(
+        tracker.should_reanalyze(Rect::new(90, 40, 20, 20)),
+        "a region overlapping the track's bottom-right corner is not covered"
+    );
+    // One overhang per edge: the combined corner case would still pass if only
+    // two of the four comparisons were present.
+    assert!(
+        tracker.should_reanalyze(Rect::new(-10, 0, 20, 10)),
+        "a region hanging off the left edge is not covered"
+    );
+    assert!(
+        tracker.should_reanalyze(Rect::new(10, -10, 20, 20)),
+        "a region hanging off the top edge is not covered"
+    );
+    assert!(
+        tracker.should_reanalyze(Rect::new(90, 10, 20, 20)),
+        "a region hanging off the right edge is not covered"
+    );
+    assert!(
+        tracker.should_reanalyze(Rect::new(10, 40, 20, 20)),
+        "a region hanging off the bottom edge is not covered"
+    );
+    assert!(
+        !tracker.should_reanalyze(Rect::new(10, 10, 20, 20)),
+        "a fully covered region is still skipped"
+    );
+}
+
+#[test]
+fn an_empty_region_is_always_reanalyzed() {
+    // Base behaviour: `intersects` was false for a zero-area rect, so an empty
+    // query was always re-analysed. A track must not "cover" a rect with no
+    // pixels to analyse.
+    let mut tracker = StabilityTracker::default();
+    tracker.update(0, &[obs("save", 0, 0, 100, 50)]);
+
+    assert!(tracker.should_reanalyze(Rect::new(50, 25, 0, 10)));
+    assert!(tracker.should_reanalyze(Rect::new(50, 25, 10, 0)));
+    assert!(tracker.should_reanalyze(Rect::new(50, 25, 0, 0)));
+}

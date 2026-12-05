@@ -465,13 +465,32 @@ impl StabilityTracker {
     /// Whether a region needs a fresh analysis.
     ///
     /// A region is skipped when a live track already covers it and the last
-    /// update saw no scroll motion. A region with no covering track, or any
-    /// motion, is re-analyzed.
+    /// update saw no scroll motion. A region with no covering track, any
+    /// motion, or no area is re-analyzed.
     pub fn should_reanalyze(&self, rect: Rect) -> bool {
         if self.scroll_delta != Point::default() {
             return true;
         }
-        !self.tracks.iter().any(|track| track.rect.intersects(rect))
+        // An empty rect has no pixels to analyse, and the old `intersects`
+        // check never treated one as covered. Keep re-analysing it.
+        if rect.is_empty() {
+            return true;
+        }
+        !self
+            .tracks
+            .iter()
+            .any(|track| Self::covers(track.rect, rect))
+    }
+
+    /// Whether `outer` fully covers `inner`.
+    ///
+    /// [`Rect::intersects`] accepts any overlap, but a partially covered region
+    /// leaves part of itself stale, so re-analysis needs containment.
+    fn covers(outer: Rect, inner: Rect) -> bool {
+        outer.x <= inner.x
+            && outer.y <= inner.y
+            && outer.right() >= inner.right()
+            && outer.bottom() >= inner.bottom()
     }
 
     /// Whether the content of a tracked element changed.
