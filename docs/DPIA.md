@@ -36,8 +36,11 @@ content can contain other people's data, which is addressed as R-01.
 
 ### Data flows
 
-1. Screen frames are captured into a bounded memory ring and discarded within
-   two seconds. They are never written to disk and never leave the device.
+1. Screen frames are captured into a bounded memory ring. The two-second
+   window is enforced on every accepted push and on an explicit prune; it is
+   not a wall-clock timer, so nothing expires while neither runs, and a reader
+   that continues after capture stops must prune before reading. Frames are
+   never written to disk and never leave the device.
 2. Derived values stay in memory. OCR text and captions use zeroizing buffers;
    element-graph labels and text are plain memory that lives only for the session
    and is discarded with it. No derived content is written to disk.
@@ -84,8 +87,10 @@ the guard that enforces this is DC-11.
 ## Necessity and proportionality
 
 - **Frames are the minimum needed.** Capture cannot be avoided in a tool that
-  reads the screen, but the retention is capped at two seconds, buffers are
-  mlocked where the platform allows it, and frames are zeroized on release.
+  reads the screen, but the retention is capped at two seconds by default (and
+  is always bounded by the constructed window) and enforced on every push and
+  prune, buffers are mlocked where the platform allows it, and frames are
+  zeroized on release.
 - **Content is reduced early.** Labels become hashes at the boundary; merge
   conflicts keep a length and a hash, never text; logs carry counts and hashes
   only. This is the single most effective control in the design.

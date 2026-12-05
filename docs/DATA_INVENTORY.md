@@ -29,6 +29,9 @@ outside its vocabulary fails CI rather than silently drifting.
 `bounded-lru`, `bounded-capacity`, `bounded-records`, `7-days`, `30-days`,
 `90-days`, `18-months`, `until-deleted`, `never-stored`, `disputed`, `unimplemented`.
 
+`2-seconds` is enforced on every accepted frame push and on an explicit
+`prune(now)`; a reader that continues after capture stops must prune first.
+
 **Lawful basis (provisional):** `consent`, `contract`, `legitimate-interests`,
 `legal-obligation`, `none-transient`, `undetermined`.
 
@@ -45,6 +48,10 @@ about the person), `hash-only` (content reduced to a hash or count), `no`.
 ## A. Ephemeral, content-derived classes
 
 Processed in memory and discarded. None of these reaches disk or the network.
+
+The DC-01 two-second rule is enforced whenever a frame is pushed and when the
+ring is explicitly pruned with a clock. It is not a wall-clock timer: an owner
+that keeps reading after capture stops must prune on the read path.
 
 | ID | Class | Source | Stored | Retention | Lawful basis | Consent gate | Leaves device | Sensitive | Code status | Finding |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

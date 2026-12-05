@@ -57,7 +57,7 @@ promise; see [`docs/NETWORK_POLICY.md`](NETWORK_POLICY.md).
 - **Mitigations:**
   - `mlock` frame buffers where the OS allows.
   - Zeroize on drop (`zeroize` crate) for frames, OCR text, and caches.
-  - Short retention: frames live ≤ 2 s; text caches are LRU and small.
+  - Short retention: a frame expires at 2 s on every accepted push and on an explicit prune (not a wall-clock timer); text caches are LRU and small.
   - We cannot defend against a root-level attacker; document this honestly.
 
 ### T4. Overlay input abuse
@@ -133,7 +133,7 @@ data, not a second inventory.
 
 | Data | Location | Lifetime | Encryption | Logs? |
 | --- | --- | --- | --- | --- |
-| Frames | RAM ring buffer | ≤ 2 s | mlock | never |
+| Frames | RAM ring buffer | expires at 2 s on push/prune (no idle timer) | mlock | never |
 | OCR text | RAM + model cache | session + LRU | none today; cache encryption planned (F-01, CC-093) | never |
 | Element graph | RAM | session | n/a | never |
 | Profiles | SQLite (planned) | until deleted | SQLCipher planned (F-01, CC-093) | never |
