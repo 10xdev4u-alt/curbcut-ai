@@ -384,3 +384,27 @@ fn the_log_holds_the_whole_feedback_history_for_the_rate() {
     assert_eq!(learner.accept_rate(), Some(1.0));
     assert_eq!(learner.accept_rate_last(2), Some(1.0));
 }
+
+#[test]
+fn clamp_replaces_an_infinite_rate_with_its_default() {
+    // The documented rule is "a non-finite rate is replaced by its default".
+    // `is_nan` misses *infinity, which `clamp(0.0, 1.0)` then maps to an edge
+    // value, silently changing the accept rate that drives adaptation.
+    let infinite_high = AdaptationConfig::new(1, 10, 1, f32::INFINITY, 0.2, 1, 1, 8).clamp();
+    assert_eq!(infinite_high.high, DEFAULT_HIGH);
+    assert_eq!(infinite_high.low, 0.2);
+
+    let infinite_low = AdaptationConfig::new(1, 10, 1, 0.9, f32::NEG_INFINITY, 1, 1, 8).clamp();
+    assert_eq!(infinite_low.low, DEFAULT_LOW);
+    assert_eq!(infinite_low.high, 0.9);
+
+    // Both signs in both fields: a sign-selective guard would pass the pair
+    // above while mis-clamping the cross-sign cases.
+    let negative_high = AdaptationConfig::new(1, 10, 1, f32::NEG_INFINITY, 0.2, 1, 1, 8).clamp();
+    assert_eq!(negative_high.high, DEFAULT_HIGH);
+    assert_eq!(negative_high.low, 0.2);
+
+    let positive_low = AdaptationConfig::new(1, 10, 1, 0.9, f32::INFINITY, 1, 1, 8).clamp();
+    assert_eq!(positive_low.low, DEFAULT_LOW);
+    assert_eq!(positive_low.high, 0.9);
+}
