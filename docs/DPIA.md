@@ -87,9 +87,10 @@ the guard that enforces this is DC-11.
 ## Necessity and proportionality
 
 - **Frames are the minimum needed.** Capture cannot be avoided in a tool that
-  reads the screen, but the retention is capped at two seconds and enforced on
-  every push and prune, buffers are mlocked where the platform allows it, and
-  frames are zeroized on release.
+  reads the screen, but the retention is capped at two seconds by default (and
+  is always bounded by the constructed window) and enforced on every push and
+  prune, buffers are mlocked where the platform allows it, and frames are
+  zeroized on release.
 - **Content is reduced early.** Labels become hashes at the boundary; merge
   conflicts keep a length and a hash, never text; logs carry counts and hashes
   only. This is the single most effective control in the design.
