@@ -4,11 +4,17 @@
 //! Every buffer is overwritten with [`GUARD_BYTE`] when released or reused, so
 //! a stale frame cannot be read back after it leaves the ring.
 //!
-//! A ring also enforces a time window: [`RingBuffer::push`] drops frames older
-//! than `retention` relative to the newest capture time, and
-//! [`RingBuffer::prune`] does the same for a caller-supplied `now`. The slot
-//! count is only a ceiling; retention is what keeps the window short when
-//! capture stalls or slows.
+//! A ring also enforces a time window: every frame that is at least
+//! `retention` old, relative to a supplied `now`, is dropped. [`RingBuffer::push`]
+//! passes the incoming capture time and [`RingBuffer::prune`] takes a caller
+//! clock; both scan every occupied slot, because a capture clock that steps
+//! backward can put an expired frame behind a fresh head. The slot count is
+//! only a ceiling; retention is what keeps the window short when capture stalls
+//! or slows.
+//!
+//! Retention moves only when `push` or `prune` is called. `get`, `latest`, and
+//! `iter` take `&self` and never advance the clock, so the ring's owner must
+//! call [`RingBuffer::prune`] on the read path when capture stops or stalls.
 //!
 //! `mlock` is attempted through an [`MlockBackend`]. Safe, dependency-free Rust
 //! cannot issue the `mlock(2)` syscall, so the default backend is [`NoMlock`]
@@ -319,9 +325,12 @@ impl RingBuffer {
     /// retention window and then any that the byte budget or the slot capacity
     /// requires.
     ///
-    /// The window is measured from `meta.captured_at`, so a capture stall drops
+    /// Retention is measured from `meta.captured_at`, so a capture stall drops
     /// stale frames instead of keeping them until the slot count wraps. A
-    /// backward timestamp never evicts extra frames.
+    /// backward timestamp reads as age zero and never evicts a newer frame; the
+    /// stale frame is dropped by the next push or [`RingBuffer::prune`] whose
+    /// clock is past the window. Validation runs before pruning, so a rejected
+    /// push leaves the ring untouched.
     ///
     /// The ring assigns the frame id; `meta.id` is ignored.
     ///
@@ -451,30 +460,54 @@ impl RingBuffer {
         self.mlock_locked_bytes
     }
 
-    /// How long a frame may stay after the newest capture time.
+    /// The window used to expire frames: a frame is dropped once the supplied
+    /// clock is at least this far past its capture time.
     pub fn retention(&self) -> Duration {
         self.retention
     }
 
-    /// Drops every frame that is at least `retention` old.
+    /// Drops every frame that is at least `retention` old relative to `now`.
     ///
     /// A frame that reaches the window boundary is evicted, so a two-second
-    /// window holds frames with an age strictly below two seconds.
-    /// [`RingBuffer::push`] calls this with the newest capture time, so
-    /// `prune` is only needed when capture stops but reads continue.
+    /// window holds frames with an age strictly below two seconds. Every
+    /// occupied slot is checked, not only the head, because a capture clock
+    /// that steps backward can leave an expired frame behind a fresh head;
+    /// survivors are compacted toward `head` so the occupied region stays
+    /// contiguous.
+    ///
+    /// [`RingBuffer::push`] calls this with the incoming capture time, so
+    /// `prune` is needed when capture stops but reads continue. Callers must
+    /// call it on the read path while idle; readers cannot prune themselves.
     pub fn prune(&mut self, now: Duration) {
-        while self.occupied > 0 {
-            let index = self.head;
-            let Some(meta) = self.slots[index].meta.as_ref() else {
-                break;
-            };
-            if now.saturating_sub(meta.captured_at) < self.retention {
-                break;
+        let mut survivors = 0usize;
+        let mut dropped = 0u64;
+        for offset in 0..self.occupied {
+            let index = (self.head + offset) % self.capacity;
+            let expired = self.slots[index]
+                .meta
+                .as_ref()
+                .is_some_and(|meta| now.saturating_sub(meta.captured_at) >= self.retention);
+            if expired {
+                self.clear_slot(index);
+                dropped += 1;
+                continue;
             }
-            self.clear_slot(index);
-            self.head = (self.head + 1) % self.capacity;
-            self.overwritten += 1;
+            if offset != survivors {
+                let destination = (self.head + survivors) % self.capacity;
+                let slot = std::mem::replace(
+                    &mut self.slots[index],
+                    Slot {
+                        frame: None,
+                        meta: None,
+                        locked_bytes: 0,
+                    },
+                );
+                self.slots[destination] = slot;
+            }
+            survivors += 1;
         }
+        self.occupied = survivors;
+        self.overwritten += dropped;
     }
 
     /// Snapshot of the counters.
@@ -871,6 +904,108 @@ mod tests {
             2,
             "a late, older frame must not evict a newer one"
         );
+    }
+
+    #[test]
+    fn prune_drops_every_expired_frame_not_only_a_prefix() {
+        // A@0s, B@1s, C@0.5s; retention 2 s. At 2.5 s A and C are expired but
+        // B is not, so the expired set is not a prefix of insertion order.
+        let mut ring = RingBuffer::with_fps(30, 2, 1 << 20, Box::new(NoMlock)).expect("ring");
+        ring.push(&[1u8; 8], meta_at(0, Duration::ZERO))
+            .expect("push");
+        ring.push(&[2u8; 8], meta_at(1, Duration::from_secs(1)))
+            .expect("push");
+        ring.push(&[3u8; 8], meta_at(2, Duration::from_millis(500)))
+            .expect("push");
+        ring.prune(Duration::from_millis(2_500));
+        assert_eq!(ring.len(), 1, "only the 1 s frame is inside the window");
+        assert!(ring.get(FrameId(0)).is_none());
+        assert!(ring.get(FrameId(1)).is_some(), "the 1 s frame is fresh");
+        assert!(ring.get(FrameId(2)).is_none());
+        let (_, meta) = ring.latest().expect("one frame");
+        assert_eq!(meta.id, FrameId(1), "survivors keep their order");
+        assert_eq!(ring.overwritten(), 2);
+    }
+
+    #[test]
+    fn prune_drops_an_expired_frame_behind_a_fresh_head() {
+        // A capture clock that steps backward can leave an expired frame
+        // behind a head that is still inside the window. Retention must drop
+        // every expired frame, not just a head prefix.
+        let mut ring = RingBuffer::with_fps(30, 2, 1 << 20, Box::new(NoMlock)).expect("ring");
+        ring.push(&[1u8; 8], meta_at(0, Duration::from_secs(5)))
+            .expect("push");
+        ring.push(&[2u8; 8], meta_at(1, Duration::from_secs(1)))
+            .expect("push");
+        ring.prune(Duration::from_secs(6));
+        assert_eq!(ring.len(), 1, "the frame from 1 s is five seconds old");
+        assert!(
+            ring.get(FrameId(0)).is_some(),
+            "the 5 s frame is one second old"
+        );
+        assert!(ring.get(FrameId(1)).is_none(), "the 1 s frame is expired");
+    }
+
+    #[test]
+    fn prune_compacts_survivors_and_keeps_them_readable() {
+        // A@5s, B@1s, C@4.5s; retention 2 s. At 6 s A and C are inside the
+        // window and B is not, so both a leading and a middle slot are kept.
+        let mut ring = RingBuffer::with_fps(30, 2, 1 << 20, Box::new(NoMlock)).expect("ring");
+        ring.push(&[1u8; 8], meta_at(0, Duration::from_secs(5)))
+            .expect("push");
+        ring.push(&[2u8; 8], meta_at(1, Duration::from_secs(1)))
+            .expect("push");
+        ring.push(&[3u8; 8], meta_at(2, Duration::from_millis(4_500)))
+            .expect("push");
+        ring.prune(Duration::from_secs(6));
+        assert_eq!(ring.len(), 2);
+        let ids: Vec<u64> = ring.iter().map(|(_, meta)| meta.id.0).collect();
+        assert_eq!(ids, vec![0, 2], "survivors are compacted in order");
+        assert_eq!(ring.resident_bytes(), 16, "the dropped frame's bytes left");
+        // A push after compaction reuses the free slot, not an overwritten one.
+        ring.push(&[4u8; 8], meta_at(3, Duration::from_millis(6_100)))
+            .expect("push");
+        assert_eq!(ring.len(), 3);
+        assert!(ring.get(FrameId(3)).is_some());
+    }
+
+    #[test]
+    fn prune_reconciles_counters_when_every_frame_expires() {
+        let mut ring = RingBuffer::with_fps(30, 2, 1 << 20, Box::new(NoMlock)).expect("ring");
+        for id in 0..3u64 {
+            ring.push(&[id as u8; 8], meta_at(id, Duration::from_millis(id)))
+                .expect("push");
+        }
+        assert_eq!(ring.resident_bytes(), 24);
+        ring.prune(Duration::from_secs(10));
+        assert_eq!(ring.len(), 0);
+        assert_eq!(ring.resident_bytes(), 0);
+        assert_eq!(ring.mlock_locked_bytes(), 0);
+        assert_eq!(ring.overwritten(), 3, "each dropped frame is counted once");
+        assert!(ring.latest().is_none());
+    }
+
+    #[test]
+    fn prune_unlocks_every_zeroized_range() {
+        let probe = ZeroizeProbe::default();
+        let state = probe.state.clone();
+        let mut ring = RingBuffer::new(3, 1024, Box::new(probe)).expect("ring");
+        for id in 0..3u64 {
+            ring.push(&[id as u8; 8], meta(id)).expect("push");
+        }
+        ring.prune(Duration::from_secs(10));
+        assert_eq!(ring.len(), 0);
+        assert_eq!(
+            state.unlocks.load(Ordering::Relaxed),
+            3,
+            "every expired frame was unlocked"
+        );
+        assert_eq!(
+            state.dirty.load(Ordering::Relaxed),
+            0,
+            "every pruned range was scrubbed before unlock"
+        );
+        assert_eq!(ring.mlock_locked_bytes(), 0);
     }
 
     #[test]

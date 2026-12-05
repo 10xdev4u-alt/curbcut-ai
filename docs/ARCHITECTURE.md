@@ -184,7 +184,7 @@ Backpressure policy: slow consumers drop non-critical events (vision frames) and
 - **Mode A — active window**: capture the focused window at up to 2 fps for analysis, 15–30 fps for overlay tracking.
 - **Mode B — full display**: for multi-window and floating-panel layouts.
 - **Mode C — region of interest**: after the first analysis, re-capture only changed regions using a dirty-rect heuristic.
-- Frame ring buffer: 2 seconds, zeroized on release, `mlock` where the OS allows.
+- Frame ring buffer: 2 seconds, enforced on push and prune, zeroized on release, `mlock` where the OS allows.
 - Motion detection: frame differencing on a downscaled grayscale buffer; triggers re-analysis only on significant change.
 - **Protected content** (`crates/curbcut-capture/src/protected.rs`, see
   [`docs/PROTECTED_CONTENT.md`](PROTECTED_CONTENT.md)): `CapturePolicy::observe`
@@ -934,7 +934,7 @@ resolves.
 
 | Data | Where | Encryption | Retention |
 | --- | --- | --- | --- |
-| Frames | RAM ring buffer | mlock where possible | 2 seconds |
+| Frames | RAM ring buffer | mlock where possible | 2 seconds, enforced on push/prune |
 | Element graph | RAM | n/a | session |
 | Text/OCR | RAM + model cache | none today; cache encryption planned (F-01, CC-093) | until cache eviction |
 | Profiles/settings | SQLite (planned) | SQLCipher planned (F-01, CC-093) | until deleted |
