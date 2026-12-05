@@ -70,8 +70,9 @@ impl TextChunk {
     /// Creates a chunk over `start..end`.
     ///
     /// `end` is clamped up to `start`, so a reversed range is the empty chunk at
-    /// `start` rather than a subtraction underflow or a slice panic. The fields
-    /// are private so this is the only constructor.
+    /// `start` and `len()` cannot underflow. The fields are private so this is
+    /// the only constructor. [`TextChunk::text`] still requires the range to lie
+    /// in the source on a char boundary, as for any chunk.
     pub const fn new(id: ChunkId, kind: ChunkKind, start: usize, end: usize) -> Self {
         Self {
             id,

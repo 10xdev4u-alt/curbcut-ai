@@ -48,7 +48,9 @@ paragraph text.
 A chunk is a half-open byte range, so `chunk.text(source)` is a `&str` borrow
 and the module never copies content it was given. A reversed range passed to
 `TextChunk::new` is clamped to the empty range at `start`, so `len()` is zero
-and `text` returns `""`; it is never a subtraction underflow or a slice panic.
+and `is_empty()` is true. `text` returns `""` when that range fits `source`;
+as with any chunk, it requires the range to lie inside the source on a char
+boundary.
 
 ## Privacy
 
