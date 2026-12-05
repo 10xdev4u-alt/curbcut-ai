@@ -91,7 +91,7 @@ def render() -> str:
     out.append("A raw role absent from the table becomes `Role::Unknown(raw)`. The raw")
     out.append("string is preserved, so an unmapped role is flagged in the provenance")
     out.append("panel rather than dropped. It is free-form text from the platform, so")
-    out.append("`as_str` is the only way to read it back; `Debug` prints the variant and")
+    out.append("`as_str` is the accessor for it; `Debug` prints the variant and")
     out.append("the string's length, and `Display` prints `<unknown>`. Container chrome")
     out.append("with no core equivalent (for example `AXScrollBar`, `ProgressBar`,")
     out.append("`scroll-bar`) is deliberately left unmapped.")
