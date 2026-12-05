@@ -356,6 +356,11 @@ fn a_zero_threshold_still_calls_an_unmoved_region_static() {
         MotionClass::Static,
         "a zero score is not motion"
     );
+    assert_eq!(
+        classifier.classify(0.09375, Rect::new(400, 400, 40, 40), &[]),
+        MotionClass::Countdown,
+        "a zero threshold still detects a changed region"
+    );
 
     let mut detector = MotionDetector::new(screen(), config);
     let pixels = gradient(0);

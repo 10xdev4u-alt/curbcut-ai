@@ -94,9 +94,10 @@ impl MotionClass {
 /// Thresholds for [`MotionClassifier`] and [`MotionDetector`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct MotionConfig {
-    /// Changed-sample fraction at or above which a region is moving.
+    /// Changed-sample fraction at or above which a region is moving, except
+    /// that a non-positive score is always static.
     ///
-    /// A zero score is always static, even when this threshold is `0.0`, so an
+    /// A zero score is static even when this threshold is `0.0`, so an
     /// unchanged region is never classified as moving.
     pub motion_threshold: f32,
     /// Largest changed fraction still read as a countdown.
