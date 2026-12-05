@@ -356,17 +356,33 @@ fn the_documented_rules_match_the_code() {
 
 #[test]
 fn a_wide_surface_still_contains_its_own_centre() {
-    // Positive control: ordinary rects are unchanged. The huge cases pin the
-    // cast and the saturated edge: `width as i32` wraps at 0x8000_0001, and
-    // `x + width` saturates to `i32::MAX`, which truncation would return.
+    // Positive control: ordinary rects are unchanged. Each axis then gets the
+    // two failure modes: a dimension that does not fit in `i32` (the cast
+    // wraps at 0x8000_0001) and an edge that saturates at `i32::MAX` (adding
+    // the half width would return the exclusive edge). The negative one-pixel
+    // and full-span cases pin floor division: truncation and `i32::midpoint`
+    // both land on an exclusive edge for an odd sum.
     assert_eq!(center(Rect::new(10, 10, 2, 2)), Point::new(11, 11));
+    assert_eq!(center(Rect::new(-192, -200, 1, 1)), Point::new(-192, -200));
     assert_eq!(
         center(Rect::new(0, 0, 0x8000_0001, 10)),
         Point::new(1_073_741_823, 5)
     );
     assert_eq!(
+        center(Rect::new(0, 0, 10, 0x8000_0001)),
+        Point::new(5, 1_073_741_823)
+    );
+    assert_eq!(
         center(Rect::new(i32::MAX - 10, 0, 100, 10)),
         Point::new(i32::MAX - 5, 5)
+    );
+    assert_eq!(
+        center(Rect::new(0, i32::MAX - 10, 10, 100)),
+        Point::new(5, i32::MAX - 5)
+    );
+    assert_eq!(
+        center(Rect::new(i32::MIN, i32::MIN, u32::MAX, u32::MAX)),
+        Point::new(-1, -1)
     );
 }
 
