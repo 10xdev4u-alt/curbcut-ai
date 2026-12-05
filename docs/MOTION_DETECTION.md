@@ -21,7 +21,9 @@ Motion is a changed-sample fraction: a region is compared by
 4. **Autoplay** — anything else that moved.
 
 `countdown_max_ratio` sits above `motion_threshold` on purpose: a region below
-the motion threshold is static and never reaches classification.
+the motion threshold is static and never reaches classification. A score of zero
+is always static, even when `motion_threshold` is `0.0`, so an unchanged region
+is never classified or reported.
 
 ## Reporting
 
