@@ -353,3 +353,31 @@ fn the_documented_rules_match_the_code() {
         );
     }
 }
+
+#[test]
+fn a_wide_surface_still_contains_its_own_centre() {
+    // Positive control: ordinary rects are unchanged. The huge cases pin the
+    // cast and the saturated edge: `width as i32` wraps at 0x8000_0001, and
+    // `x + width` saturates to `i32::MAX`, which truncation would return.
+    assert_eq!(center(Rect::new(10, 10, 2, 2)), Point::new(11, 11));
+    assert_eq!(
+        center(Rect::new(0, 0, 0x8000_0001, 10)),
+        Point::new(1_073_741_823, 5)
+    );
+    assert_eq!(
+        center(Rect::new(i32::MAX - 10, 0, 100, 10)),
+        Point::new(i32::MAX - 5, 5)
+    );
+}
+
+#[test]
+fn a_dismiss_control_on_a_very_wide_rect_is_seen() {
+    let rect = Rect::new(0, 0, 0x8000_0001, 10);
+    let dialog = element(1, rect, Role::Dialog);
+    let close = labelled(element(2, rect, Role::Button), "Close");
+    let detector = InterruptionDetector::new(screen());
+    assert!(
+        detector.has_dismiss_control(&graph(vec![dialog, close], Vec::new()), rect),
+        "a Close button covering its own wide surface is a dismiss control"
+    );
+}
