@@ -53,7 +53,9 @@ profile's `panic_key` setting is the persisted form of the `panic` binding.
 
 `curbcut_core::config::is_known_key` is public so the catalog and the
 configuration validator agree on which key names exist: the modifiers, the
-named keys, a single ASCII alphanumeric character, and `f1`..`f12`.
+named keys, a single ASCII alphanumeric character, and `f1`..`f12`. A function
+key's number is unsigned decimal digits, so `f01` and `F1` are the same key and
+`f+1` is not a key at all; it is rejected like any other unknown name.
 
 ## Privacy
 
