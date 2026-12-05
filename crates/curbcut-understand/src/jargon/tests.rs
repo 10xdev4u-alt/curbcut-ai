@@ -263,3 +263,18 @@ fn the_documented_rules_match_the_code() {
         assert!(doc.contains(word), "docs/JARGON.md does not state `{word}`");
     }
 }
+
+#[test]
+fn debug_prints_the_token_length_not_the_token() {
+    let dictionary = JargonDictionary::with_builtin_defaults();
+    let found = expand_acronyms("Your ROI and KPI.", &dictionary, &english())
+        .into_iter()
+        .next()
+        .expect("a known acronym");
+    let rendered = format!("{found:?}");
+    assert!(!rendered.contains("ROI"), "{rendered}");
+    assert!(!rendered.contains("return on investment"), "{rendered}");
+    assert!(rendered.contains("token_len: 3"), "{rendered}");
+    assert_eq!(found.start(), 5);
+    assert_eq!(found.end(), 8);
+}

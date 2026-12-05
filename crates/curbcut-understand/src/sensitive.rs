@@ -14,7 +14,8 @@
 //!   returns [`Simplification::Original`] with the original text when the guard
 //!   refuses, and never returns a rewrite.
 //! - **Nothing is logged.** [`SensitiveReport`] counts hits and names domains;
-//!   it never carries the text it scanned.
+//!   it never carries the text it scanned. [`Simplification`] may carry the
+//!   text the caller shows, but its `Debug` prints only the length.
 //! - **The signal table is data.** [`SensitiveGuard::signals`] is the auditable
 //!   list, and it can be extended or cleared without touching the logic.
 
@@ -172,12 +173,28 @@ impl GuardDecision {
 }
 
 /// What a caller may show after simplification.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Simplification {
     /// The rewrite is safe to show.
     Simplified(String),
     /// The guard refused; show the original.
     Original(String),
+}
+
+impl fmt::Debug for Simplification {
+    /// Prints the variant and the text length, never the text.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Simplified(text) => f
+                .debug_struct("Simplified")
+                .field("text_len", &text.len())
+                .finish(),
+            Self::Original(text) => f
+                .debug_struct("Original")
+                .field("text_len", &text.len())
+                .finish(),
+        }
+    }
 }
 
 impl Simplification {

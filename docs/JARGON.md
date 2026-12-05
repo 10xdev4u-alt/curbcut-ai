@@ -46,6 +46,8 @@ not collide with the same term in another locale. `remove` takes an entry out;
 ## Privacy
 
 The dictionary stores terms and expansions, which are dictionary data rather
-than screen content. `expand_acronyms` is pure: it returns offsets and
-expansions and retains nothing it read. Nothing here logs the text it scans.
-The workspace canary scan covers this crate.
+than screen content. `expand_acronyms` is pure: it returns offsets, the matched
+token, and its expansion, and keeps nothing else it read. Nothing here logs the
+text it scans, and `AcronymMatch` implements `Debug` by hand to print the token
+length and offsets rather than the token or the expansion. The workspace canary
+scan covers this crate.

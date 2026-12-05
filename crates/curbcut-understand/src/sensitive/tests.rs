@@ -405,3 +405,16 @@ fn the_documented_rules_match_the_code() {
         );
     }
 }
+
+#[test]
+fn debug_prints_the_length_not_the_text() {
+    let canary = "CC-SENSITIVE-CANARY-9c1d";
+    let simplified = Simplification::Simplified(canary.to_string());
+    let original = Simplification::Original(canary.to_string());
+    for value in [&simplified, &original] {
+        let rendered = format!("{value:?}");
+        assert!(!rendered.contains(canary), "{rendered}");
+    }
+    assert!(format!("{simplified:?}").contains("text_len: 24"));
+    assert!(format!("{original:?}").contains("text_len: 24"));
+}

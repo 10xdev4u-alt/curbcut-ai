@@ -608,3 +608,16 @@ fn the_documented_rules_match_the_code() {
         );
     }
 }
+
+#[test]
+fn debug_prints_the_length_not_the_text() {
+    let canary = "CC-MEANING-CANARY-7b3e";
+    let simplified = MeaningSimplification::Simplified(canary.to_string());
+    let original = MeaningSimplification::Original(canary.to_string());
+    for value in [&simplified, &original] {
+        let rendered = format!("{value:?}");
+        assert!(!rendered.contains(canary), "{rendered}");
+    }
+    assert!(format!("{simplified:?}").contains("text_len: 22"));
+    assert!(format!("{original:?}").contains("text_len: 22"));
+}
