@@ -464,3 +464,24 @@ fn a_whitespace_only_range_has_no_clause() {
     assert!(split_clauses("\u{3000}", 0, 3, 0).is_empty());
     assert!(chunk_text("\u{00A0}").is_empty());
 }
+
+#[test]
+fn a_reversed_range_is_the_empty_chunk_at_start() {
+    // `TextChunk::new` is public and documents no precondition, so a caller
+    // that computes `end < start` must get an empty chunk, not a panic.
+    // `TextSpan::new` in curbcut-tts already clamps the same way.
+    let chunk = TextChunk::new(ChunkId(0), ChunkKind::Sentence, 10, 4);
+    assert_eq!(chunk.len(), 0);
+    assert!(chunk.is_empty());
+    assert_eq!(chunk.start(), 10);
+    assert_eq!(chunk.end(), 10);
+    assert_eq!(chunk.text("0123456789abcdef"), "");
+}
+
+#[test]
+fn an_ordered_range_is_unchanged() {
+    let chunk = TextChunk::new(ChunkId(1), ChunkKind::Clause, 3, 7);
+    assert_eq!(chunk.len(), 4);
+    assert!(!chunk.is_empty());
+    assert_eq!(chunk.text("0123456789"), "3456");
+}
