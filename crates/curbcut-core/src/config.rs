@@ -366,13 +366,31 @@ impl Shortcut {
     }
 }
 
+/// The number of a function-key name, `f1`..`f12`.
+///
+/// `name` is expected to be lowercase, which both call sites guarantee. The
+/// tail must be all ASCII digits. `u8::from_str` also accepts a leading sign, so
+/// without this check `f+1` would parse as 1 and name the same key as `f1`.
+/// Leading zeros are still accepted, so `f01` is `f1`.
+fn function_key_number(name: &str) -> Option<u8> {
+    let digits = name.strip_prefix('f')?;
+    if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits
+        .parse::<u8>()
+        .ok()
+        .filter(|number| (1..=12).contains(number))
+}
+
 /// The canonical spelling of a shortcut key name.
 ///
 /// Validation and comparison must agree on what counts as the same key, so
 /// both go through this one definition. Names are lowercased, `escape` becomes
 /// `esc`, `return` becomes `enter`, and function keys drop leading zeros
-/// (`f01` becomes `f1`). Unrecognized names are returned lowercased and
-/// otherwise unchanged, so callers can still reject them with
+/// (`f01` becomes `f1`). A signed spelling is not a function key (`f+1` is left
+/// alone), matching [`is_known_key`]. Unrecognized names are returned
+/// lowercased and otherwise unchanged, so callers can still reject them with
 /// [`is_known_key`].
 pub fn canonical_key(key: &str) -> String {
     let key = key.to_lowercase();
@@ -381,9 +399,9 @@ pub fn canonical_key(key: &str) -> String {
         "return" => return "enter".to_string(),
         _ => {}
     }
-    match key.strip_prefix('f').and_then(|n| n.parse::<u8>().ok()) {
-        Some(n) if (1..=12).contains(&n) => format!("f{n}"),
-        _ => key,
+    match function_key_number(&key) {
+        Some(number) => format!("f{number}"),
+        None => key,
     }
 }
 
@@ -394,6 +412,7 @@ pub fn canonical_key(key: &str) -> String {
 /// `delete`, and the arrow keys), a single ASCII alphanumeric character, and
 /// the function keys `f1`..`f12`. Names are matched case-insensitively and by
 /// [`canonical_key`], so synonyms and leading-zero function keys are accepted.
+/// The number must be unsigned decimal digits, so `f+1` is not a function key.
 pub fn is_known_key(key: &str) -> bool {
     let key = canonical_key(key);
     if matches!(
@@ -421,9 +440,7 @@ pub fn is_known_key(key: &str) -> bool {
             .next()
             .is_some_and(|c| c.is_ascii_alphanumeric());
     }
-    key.strip_prefix('f')
-        .and_then(|n| n.parse::<u8>().ok())
-        .is_some_and(|n| (1..=12).contains(&n))
+    function_key_number(&key).is_some()
 }
 
 /// The settings for one profile.
@@ -1329,5 +1346,38 @@ confirm_actions = true
         for key in ["", "ab", "banana", "f0", "f13", "f-1", "f1x"] {
             assert!(!is_known_key(key), "{key} should not be known");
         }
+    }
+
+    #[test]
+    fn a_signed_function_key_number_is_not_a_function_key() {
+        // `u8::from_str` accepts a leading `+`, so `f+1` parsed as 1 and was
+        // rewritten to `f1`. The recognized set is `f1`..`f12`, so a signed
+        // spelling is not a name the user wrote and must not be accepted.
+        for key in ["f+1", "F+01", "f+12"] {
+            assert_eq!(
+                canonical_key(key),
+                key.to_lowercase(),
+                "canonical_key must not rewrite {key}"
+            );
+            assert!(!is_known_key(key), "{key} is not one of f1..f12");
+        }
+        let shortcut = Shortcut {
+            keys: vec!["ctrl".to_string(), "f+1".to_string()],
+        };
+        assert!(
+            shortcut.validate("panic_key").is_err(),
+            "Shortcut::validate must reject f+1"
+        );
+        assert!(
+            Config::from_toml("panic_key = [\"f+1\"]\n").is_err(),
+            "the array form must reject f+1 before commit"
+        );
+        // The shorthand splits on `+`, so the same text is two keys, not one
+        // malformed key; it is not a way to name f1.
+        let shorthand = Config::from_toml("panic_key = \"f+1\"\n").expect("two single keys");
+        assert_eq!(
+            shorthand.panic_key.keys,
+            vec!["f".to_string(), "1".to_string()]
+        );
     }
 }
