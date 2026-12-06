@@ -39,8 +39,9 @@ time and returns a `ChangeReport` only when re-analysis should run.
   computed in `u64` and halved until it fits [`MAX_GRID_CELLS`], so a large
   dimension cannot wrap the product and request a huge table;
   `min_changed_cells` is capped to the grid size so a floor is never
-  unreachable; and `diff` clamps its config, so a zero threshold or grid cannot
-  produce a `NaN` fraction or report every cell changed.
+  unreachable; and `diff` and `cell_means` clamp their config, so a zero
+  threshold or grid cannot produce a `NaN` fraction, report every cell changed,
+  or hand back an empty grid.
 
 ## API
 
@@ -86,7 +87,8 @@ no-content-logging canary enforces this.
 - truncated frames, zero dimensions, and a declared pixel count whose byte
   length cannot fit in `usize` rejected;
 - config clamping, including an oversized grid and the significance floor;
-- the public `diff` clamping a zero grid and threshold;
+- the public `diff` clamping a zero grid and threshold, and the public
+  `cell_means` clamping both a zero grid and an oversized one;
 - the first frame triggering, a static screen never retriggering, a
   continuously moving carousel firing once per cooldown window, and the
   baseline following suppressed frames;
