@@ -115,12 +115,17 @@ fn luma(rgba: &[u8]) -> u8 {
 
 /// Mean luma of each grid cell, row-major.
 ///
+/// The configuration is clamped, so a zero grid falls back to the default and
+/// an oversized one is halved until it fits [`MAX_GRID_CELLS`]; the returned
+/// table is therefore at most [`MAX_GRID_CELLS`] bytes.
+///
 /// Returns `None` when either dimension is zero, when the declared pixel count
 /// or its byte length does not fit in `usize`, or when the frame is shorter
 /// than `width * height` RGBA pixels. The size check uses checked arithmetic,
 /// so a frame whose reported dimensions are absurd is refused rather than
 /// overflowing the check or indexing past the slice. Alpha is ignored.
 pub fn cell_means(frame: &[u8], width: u32, height: u32, config: &DirtyConfig) -> Option<Vec<u8>> {
+    let config = config.clamped();
     if width == 0 || height == 0 {
         return None;
     }
