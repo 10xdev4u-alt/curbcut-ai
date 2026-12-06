@@ -150,13 +150,22 @@ fn rounding_is_explicit() {
 }
 
 #[test]
-fn rounding_does_not_happen_implicitly() {
+fn speech_keeps_the_precision_it_can_show() {
     let raw = Measurement::new(1.9, Unit::Kilogram).speak(MeasurementSystem::Metric);
     assert_eq!(raw, "one point nine kilograms");
 
+    // A caller that wants a whole unit rounds first. `speak` keeps two
+    // decimals, so 1.9 stays 1.9 rather than being rounded away.
     let rounded =
         Measurement::new(round_for_speech(1.9, 0), Unit::Kilogram).speak(MeasurementSystem::Metric);
     assert_eq!(rounded, "two kilograms");
+
+    // Two decimals cannot show 4 mm, so `speak` adds precision instead of
+    // saying zero.
+    assert_eq!(
+        Measurement::new(0.004, Unit::Metre).speak(MeasurementSystem::Metric),
+        "zero point zero zero four metres"
+    );
 }
 
 #[test]

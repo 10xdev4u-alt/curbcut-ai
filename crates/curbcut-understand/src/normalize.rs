@@ -11,9 +11,14 @@
 //! - **A date is unambiguous or it is rejected.** `2026-11-16` and `16/11/2026`
 //!   parse; `03/04/2026` does not, because the month and the day cannot be
 //!   told apart.
-//! - **Rounding never changes meaning.** Rounding is explicit, in
-//!   [`round_for_speech`], and the caller chooses a precision that preserves
-//!   the quantity.
+//! - **Rounding never changes meaning.** Rounding is explicit in
+//!   [`round_for_speech`] when a caller needs a particular precision. A
+//!   [`Measurement`] speaks at two decimals, and keeps more — up to
+//!   [`MAX_DECIMALS`] — only while a non-zero value would otherwise round to
+//!   zero, so a small quantity is not spoken as nothing until the cap is
+//!   reached. The unit name is chosen from the rounded value, and the digits
+//!   are spoken from the value itself, so a large magnitude keeps the integer
+//!   the `f64` holds.
 //! - **Nothing is retained.** Every function is pure; the text it reads is not
 //!   stored.
 
@@ -217,13 +222,27 @@ pub fn spell_number(value: f64, decimals: u32) -> String {
 
 /// Rounds a number for speech.
 ///
-/// The caller chooses the precision. Rounding to a whole unit of the same
-/// quantity keeps the meaning; rounding away a unit changes it, so the choice
-/// belongs to the caller and is never made implicitly.
+/// A caller that needs a particular precision passes it here. Rounding to a
+/// whole unit of the same quantity keeps the meaning; rounding away a unit
+/// changes it, so the precision is always chosen by the caller rather than
+/// inferred from the value. [`Measurement::speak`] is one such caller.
 pub fn round_for_speech(value: f64, decimals: u32) -> f64 {
     let decimals = decimals.min(MAX_DECIMALS);
     let factor = 10_f64.powi(i32::try_from(decimals).unwrap_or(i32::MAX));
     (value * factor).round() / factor
+}
+
+/// The decimals [`Measurement::speak`] uses: two, raised to at most
+/// `MAX_DECIMALS` while a non-zero value would round to zero.
+///
+/// The second decimal is enough for ordinary speech; a measurement like 4 mm
+/// would otherwise be spoken as "zero metres", which loses the quantity.
+fn spoken_decimals(value: f64) -> u32 {
+    let mut decimals = 2;
+    while decimals < MAX_DECIMALS && value != 0.0 && round_for_speech(value, decimals) == 0.0 {
+        decimals += 1;
+    }
+    decimals
 }
 
 /// A currency the normalizer can spell.
@@ -681,6 +700,12 @@ impl Measurement {
     }
 
     /// The measurement spoken in the target unit system.
+    ///
+    /// The number is spoken at two decimals, with more — up to
+    /// [`MAX_DECIMALS`] — only while a non-zero value would otherwise round to
+    /// zero. Below that cap a very small value still speaks as zero. The unit
+    /// name is chosen from the rounded value, so `1.005` speaks as "one metre"
+    /// and `-1` as "minus one metre".
     pub fn speak(&self, system: MeasurementSystem) -> String {
         let target = self.unit.target_unit(system);
         let value = if self.unit.quantity() == Quantity::Temperature {
@@ -688,12 +713,18 @@ impl Measurement {
         } else {
             self.value * self.unit.metric_factor() / target.metric_factor()
         };
-        let name = if value == 1.0 {
+        let decimals = spoken_decimals(value);
+        // Round only to choose the name: the number is spoken by
+        // `spell_number`, which drops decimals a large magnitude cannot hold.
+        // Pre-rounding such a magnitude would move it one f64 step and change
+        // the integer that is spoken (`1e21` would stop being "one sextillion").
+        let rounded = round_for_speech(value, decimals);
+        let name = if rounded.abs() == 1.0 {
             target.singular()
         } else {
             target.plural()
         };
-        format!("{} {}", spell_number(value, 2), name)
+        format!("{} {}", spell_number(value, decimals), name)
     }
 
     /// The measurement spoken in the unit system a locale expects.
