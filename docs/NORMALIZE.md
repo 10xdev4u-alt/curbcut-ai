@@ -14,8 +14,12 @@ measurements into speakable forms. `CC-044`.
    and the month cannot be told apart. `Date::parse` returns `None` rather than
    guessing an order.
 3. **Rounding never changes meaning.** Rounding is explicit in
-   `round_for_speech(value, decimals)`. The caller picks a precision that
-   preserves the quantity; `Measurement::speak` does not round on its own.
+   `round_for_speech(value, decimals)` when a caller needs a particular
+   precision. `Measurement::speak` speaks at two decimals and keeps more, up to
+   `MAX_DECIMALS`, while a non-zero value would otherwise round to zero, so a
+   small quantity is not spoken as nothing until the cap is reached. The unit
+   name is chosen from the rounded value, and the digits are spoken from the
+   value itself.
 4. **Nothing is retained.** Every function is pure. The text it reads is not
    stored.
 
@@ -53,9 +57,11 @@ and the day, including a leap-year February. `Date::speak` is
 ## Measurements
 
 `Unit` covers length, mass, volume, and temperature. `Measurement::speak(system)`
-converts to the target unit and spells the value with the singular or plural
-name. `MeasurementSystem::for_locale` is imperial only for `en-US`; every other
-locale is metric.
+converts to the target unit, spells the value at two decimals (with more, up to
+`MAX_DECIMALS`, while a non-zero value would otherwise round to zero), and
+chooses the singular or plural name from the rounded value. A magnitude too
+large for those decimals keeps the integer the `f64` holds. `MeasurementSystem::for_locale` is
+imperial only for `en-US`; every other locale is metric.
 
 | Quantity | Metric | Imperial |
 | --- | --- | --- |
