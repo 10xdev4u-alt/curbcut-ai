@@ -244,11 +244,17 @@ impl InterruptionDetector {
     }
 
     /// Builds the surface at `rect`.
+    ///
+    /// An alert element marks the surface only when it is contained in `rect`.
+    /// An alert that merely overlaps an edge belongs to the surface on the
+    /// other side of that edge: a toast straddling a dialog's bottom edge is
+    /// not part of the dialog, and counting it would classify the dialog as a
+    /// toast and report it as dismissible.
     fn surface(&self, rect: Rect, graph: &ScreenGraph) -> Surface {
         let has_alert = graph
             .elements
             .iter()
-            .any(|element| element.role == Role::Alert && rect.intersects(element.rect));
+            .any(|element| element.role == Role::Alert && encloses(rect, element.rect));
         Surface {
             rect,
             dismissible: has_alert || self.has_dismiss_control(graph, rect),
@@ -330,6 +336,23 @@ fn mentions_cookie(graph: &ScreenGraph, rect: Rect) -> bool {
             && (element.label.as_deref().is_some_and(mentions)
                 || element.text.as_deref().is_some_and(mentions))
     })
+}
+
+/// Whether `inner` lies inside `outer`, edges included.
+///
+/// Edges count as inside, so an alert whose box equals its surface's box is
+/// contained. A box that only shares a band or an edge with `outer` is not:
+/// that is the overlap the alert check must ignore. Neither is a box that
+/// covers no pixel, such as a zero-width alert on `outer`'s exclusive right
+/// edge or one starting at `i32::MAX`, where `right()` saturates; `center`
+/// uses the same `right() > x` test for "has an inside point".
+fn encloses(outer: Rect, inner: Rect) -> bool {
+    inner.right() > inner.x
+        && inner.bottom() > inner.y
+        && inner.x >= outer.x
+        && inner.y >= outer.y
+        && inner.right() <= outer.right()
+        && inner.bottom() <= outer.bottom()
 }
 
 #[cfg(test)]
