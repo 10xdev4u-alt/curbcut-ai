@@ -98,6 +98,12 @@ The panel holds the user's own answers, not screen content, but a value can stil
 be sensitive. `Debug` for `Answers` and `Answer` prints `<redacted>` and a count,
 never a value. Nothing is written to disk.
 
+A step's `prompt` and its `choices` are the other application's labels, which
+the no-content rule treats as screen content. `Debug` for `Step`, and so for
+`Flow` and `OneStepSession`, prints the prompt's length and the choice count,
+never either string; `cargo`-style `dbg!` output, a panic payload, and a crash
+dump therefore carry no label text.
+
 ## API
 
 - `StepId`, `StepKind::{Text, Choice, Confirm}`, `Step`.

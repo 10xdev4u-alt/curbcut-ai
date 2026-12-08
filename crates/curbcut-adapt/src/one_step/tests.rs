@@ -559,3 +559,35 @@ fn the_documented_rules_match_the_code() {
         );
     }
 }
+
+#[test]
+fn a_step_dump_carries_no_prompt_or_choice_text() {
+    // The prompt and the choices are the other application's labels, so a
+    // trace line, a panic payload, or a crash dump must show lengths and
+    // counts, never the text.
+    const PROMPT: &str = "Online banking password";
+    const CHOICE: &str = "Delete every saved card";
+    let step = Step::choice(StepId(2), PROMPT, true, vec![CHOICE.to_string()]);
+    let flow = Flow::new(vec![step.clone()]);
+    let mut session = OneStepSession::new(flow.clone());
+    session.answer_step(StepId(2), CHOICE);
+
+    for dump in [
+        format!("{step:?}"),
+        format!("{flow:?}"),
+        format!("{session:?}"),
+    ] {
+        assert!(!dump.contains(PROMPT), "the prompt leaked: {dump}");
+        assert!(!dump.contains(CHOICE), "a choice leaked: {dump}");
+    }
+
+    let step_dump = format!("{step:?}");
+    assert!(
+        step_dump.contains(&format!("prompt_len: {}", PROMPT.len())),
+        "the length is the only prompt fact a dump may carry: {step_dump}"
+    );
+    assert!(
+        step_dump.contains("choice_count: 1"),
+        "the count is the only choice fact a dump may carry: {step_dump}"
+    );
+}

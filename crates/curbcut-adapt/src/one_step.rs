@@ -15,7 +15,9 @@
 //!   changes nothing, and a finished flow can always be resumed by going back.
 //! - **Values are redacted.** [`Answers`] and [`Answer`] implement `Debug` by
 //!   hand and print `<redacted>` for every value, so a log line cannot print
-//!   what the user typed.
+//!   what the user typed. [`Step`] prints the prompt's length and the choice
+//!   count rather than the labels, because those labels belong to the other
+//!   application and are screen content.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -80,13 +82,31 @@ impl StepKind {
 }
 
 /// One step of a flow.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Step {
     id: StepId,
     kind: StepKind,
     prompt: String,
     required: bool,
     choices: Vec<String>,
+}
+
+impl fmt::Debug for Step {
+    /// Prints the prompt's length and the choice count, never the labels.
+    ///
+    /// The prompt and the choices are the other application's text, so a
+    /// `dbg!`, a trace line, a panic payload, or a crash dump must not carry
+    /// them. This is the same rule [`crate::grid::GridTile`] applies to its
+    /// label.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Step")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("prompt_len", &self.prompt.len())
+            .field("required", &self.required)
+            .field("choice_count", &self.choices.len())
+            .finish()
+    }
 }
 
 impl Step {
