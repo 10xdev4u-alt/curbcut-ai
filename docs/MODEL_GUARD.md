@@ -47,8 +47,10 @@ constructions, and what they do not protect, are stated once in
 - `UnsupportedVerifier` refuses every model. A build with no backend must fail
   closed rather than load an unauthenticated model.
 - A key id is never a secret and is safe to log. A key, a digest, and a model
-  byte are not. `LoadOutcome`'s `Debug` prints a byte count, never the bytes, and
-  `KeyRing`'s `Debug` prints key ids only.
+  byte are not. `LoadOutcome`'s `Debug` prints a byte count, never the bytes,
+  `KeyRing`'s prints key ids only, `ModelSpec`'s prints the id, version, size,
+  key id, and the digest and signature lengths, and `Manifest`'s prints model
+  ids only.
 - Release keys are held in `SecureBuffer`, so a dropped key is overwritten rather
   than left in freed memory.
 
@@ -78,8 +80,8 @@ forged-signature model is rejected; a missing model is `Missing`, not
 `Rejected`; an unknown key and a build without a backend are rejected; a
 signature does not replay onto another version; an uppercase signature still
 verifies; a key ring trusts a retired key during the overlap and rejects it
-after; `Debug` never prints model bytes; and a dropped key ring overwrites its
-keys.
+after; `Debug` never prints a digest, a signature, or model bytes; and a dropped
+key ring overwrites its keys.
 
 ## Privacy
 
