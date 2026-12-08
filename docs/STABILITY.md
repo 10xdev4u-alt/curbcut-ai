@@ -94,9 +94,12 @@ observation is assigned the next id from a counter that starts at 1.
 ## Re-analysis
 
 `should_reanalyze(rect)` is `false` only when a live track covers the region and
-the last update saw no scroll motion. A region with no covering track, or any
-motion, is re-analyzed. `content_changed(stable_id, label_hash)` reports whether
-a track's label hash changed; an unknown id is always a change.
+the last update saw no scroll motion. A region with no covering track, any
+motion, or no addressable pixel is re-analyzed. A region holds no addressable
+pixel when a dimension is zero, or when its origin is at `i32::MAX`, where the
+saturated right or bottom edge equals the origin. `content_changed(stable_id,
+label_hash)` reports whether a track's label hash changed; an unknown id is
+always a change.
 
 ## Privacy
 

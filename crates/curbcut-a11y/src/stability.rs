@@ -466,14 +466,16 @@ impl StabilityTracker {
     ///
     /// A region is skipped when a live track already covers it and the last
     /// update saw no scroll motion. A region with no covering track, any
-    /// motion, or no area is re-analyzed.
+    /// motion, or no addressable pixel is re-analyzed.
     pub fn should_reanalyze(&self, rect: Rect) -> bool {
         if self.scroll_delta != Point::default() {
             return true;
         }
-        // An empty rect has no pixels to analyse, and the old `intersects`
-        // check never treated one as covered. Keep re-analysing it.
-        if rect.is_empty() {
+        // A rect with no addressable pixel has nothing to compare. `is_empty`
+        // catches a zero width or height but not a rect that starts at
+        // `i32::MAX`, where the saturated `right()` equals the rect's own `x`.
+        // The old `intersects` check never treated either as covered.
+        if rect.right() <= rect.x || rect.bottom() <= rect.y {
             return true;
         }
         !self
