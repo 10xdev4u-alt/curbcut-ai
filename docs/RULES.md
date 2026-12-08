@@ -9,22 +9,20 @@ provenance panel can explain what happened.
 
 | Rule id | Version | What it does |
 | --- | --- | --- |
-| `role_refinement` | 1 | Promotes a platform role from visual cues. |
-| `chunking` | 1 | Groups reading content into chunks of at most N elements. |
-| `reading_level` | 1 | Compares Flesch reading ease with the profile target. |
-| `distraction` | 1 | Scores an interruption and decides whether to suppress it. |
+| `role_refinement` | 2 | Refine a platform role from visual cues. |
+| `chunking` | 2 | Group reading content into chunks of at most N elements. |
+| `reading_level` | 2 | Compare Flesch reading ease with the profile target. |
+| `distraction` | 2 | Score interruptions and suppress the highest band. |
 
 The version is `RULE_SET_VERSION`. A change to a rule's behavior is a version
 bump, not a silent edit, so a stored `Rationale` stays interpretable.
 
 ## Pure functions
 
-| Module | Entry point |
-| --- | --- |
-| `roles` | `refine_role(role, cues)` |
-| `chunking` | `chunk_elements(elements, max_per_chunk)` |
-| `reading` | `flesch_reading_ease(text)`, `compare(text, target)` |
-| `distraction` | `distraction_score(interruption)`, `should_suppress(..)` |
+- `roles`: `refine_role(role, cues)`
+- `chunking`: `chunk_elements(elements, max_per_chunk)`
+- `reading`: `flesch_reading_ease(text)`, `compare(text, target)`
+- `distraction`: `distraction_score(interruption)`, `should_suppress(..)`
 
 None of them reads `Element::label` or `Element::text` except `reading`, which is
 handed text by the caller and returns only a score and a band. Nothing here
