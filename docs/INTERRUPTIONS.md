@@ -57,5 +57,5 @@ the accessible label.
 ## Privacy
 
 The module reads a label or text in memory to spot a cookie notice or a dismiss
-control. The result holds a kind, a rectangle, and two flags; no string leaves
-the module, so a detection dump cannot leak what is on screen.
+control. The result holds a kind, a rect, and a dismissible flag; no string
+leaves the module, so a detection dump cannot leak what is on screen.
