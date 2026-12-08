@@ -10,10 +10,14 @@ and a jitter dead zone; both are disabled under reduced motion. The
 animation policy caps every animation at 150 ms, applies an essential
 change instantly under reduced motion, refuses decoration, and never
 allows a vestibular trigger. Large-target mode scales every target to
-a 60 px minimum, translates rather than crops at the maximum scale, and
-keeps targets at least 8 px apart. Hit-testing returns the last painted
-target that contains a delivered point, with half-open edges; the
-platform still decides whether an event is delivered at all. See
+a 60 px minimum where it can and translates it inside the bounds. A
+target the bounds cannot hold is cropped to them, and a target with a
+zero edge stays below the minimum at every scale; both are reported
+as `clipped`. It separates targets to 8 px where it can, and reports
+a pair that is still closer on the later target as `clipped`.
+Hit-testing returns the last painted target that contains a delivered
+point, with half-open edges; the platform still decides whether an
+event is delivered at all. See
 [`../../docs/FOCUS.md`](../../docs/FOCUS.md),
 [`../../docs/ANIMATION.md`](../../docs/ANIMATION.md),
 [`../../docs/LARGE_TARGETS.md`](../../docs/LARGE_TARGETS.md), and
