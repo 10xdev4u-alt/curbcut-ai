@@ -397,3 +397,179 @@ fn a_dismiss_control_on_a_very_wide_rect_is_seen() {
         "a Close button covering its own wide surface is a dismiss control"
     );
 }
+
+#[test]
+fn a_punctuated_multi_word_dismiss_label_still_dismisses() {
+    // UI copy usually ends the label with punctuation. `Got it!` is the same
+    // control as `Got it`, and the doc lists the bare form as a dismiss action.
+    for label in [
+        "Got it",
+        "Got it!",
+        "Got-it!",
+        "(Got it)",
+        "Got, it",
+        "No thanks",
+        "No thanks.",
+        "Not now",
+        "Not now!",
+        // The word arm matches any dismiss word, not only the first or last
+        // one, not only when every word is a dismiss word, and not only when
+        // exactly one word is: `Accept and close` and `Close OK` carry two,
+        // and `Please close now` keeps its only dismiss word in the middle.
+        "Window close",
+        "Save and close",
+        "Close window",
+        "Accept all",
+        "OK proceed",
+        "Accept and close",
+        "Close OK",
+        "Please close now",
+    ] {
+        let dialog = element(1, Rect::new(400, 300, 200, 200), Role::Dialog);
+        let button = labelled(element(2, Rect::new(500, 480, 80, 16), Role::Button), label);
+        let detected = detect_interruptions(screen(), &graph(vec![dialog, button], Vec::new()));
+        assert_eq!(kinds(&detected), vec![InterruptionKind::Popup]);
+        assert!(detected[0].dismissible, "{label:?} is a dismiss control");
+    }
+}
+
+#[test]
+fn every_documented_dismiss_word_and_label_dismisses() {
+    // `docs/INTERRUPTIONS.md` §Dismissibility names each of these. Naming every
+    // one keeps a constant deletion from slipping through: the tests below only
+    // use `close`, `dismiss`, `accept`, `ok`, `got it`, `no thanks`, and
+    // `not now`, so the rest would otherwise be unexercised.
+    for label in [
+        // Single words, capitalised so the comparison also lowercases.
+        "Close",
+        "Dismiss",
+        "Accept",
+        "Agree",
+        "OK",
+        "Okay",
+        "Reject",
+        "Decline",
+        // Whole labels, including the one-token `x` and the `×` glyph, which
+        // the word list cannot match.
+        "got it",
+        "no thanks",
+        "not now",
+        "x",
+        "X",
+        "×",
+    ] {
+        let dialog = element(1, Rect::new(400, 300, 200, 200), Role::Dialog);
+        let button = labelled(element(2, Rect::new(500, 480, 80, 16), Role::Button), label);
+        let detected = detect_interruptions(screen(), &graph(vec![dialog, button], Vec::new()));
+        assert!(detected[0].dismissible, "{label:?} is a dismiss control");
+    }
+}
+
+#[test]
+fn a_label_is_lowercased_with_unicode_mappings() {
+    // `char::to_lowercase` folds every script, not only ASCII. The Kelvin sign
+    // U+212A lowercases to `k`, so `OK` reads as `ok` and `OKAY` as `okay`.
+    // An ASCII-only lowercasing would leave both stuck, and no other test would
+    // notice, so this label pins the branch.
+    for label in ["O\u{212A}", "O\u{212A}AY"] {
+        let dialog = element(1, Rect::new(400, 300, 200, 200), Role::Dialog);
+        let button = labelled(element(2, Rect::new(500, 480, 80, 16), Role::Button), label);
+        let detected = detect_interruptions(screen(), &graph(vec![dialog, button], Vec::new()));
+        assert!(
+            detected[0].dismissible,
+            "{label:?} lowercases to a dismiss word"
+        );
+    }
+}
+
+#[test]
+fn a_punctuated_label_that_does_not_dismiss_stays_stuck() {
+    // Stripping punctuation must not turn unrelated copy into a dismiss
+    // control: only the listed words and whole labels count.
+    for label in [
+        "Continue.",
+        "Submit!",
+        "Learn more.",
+        "Next.",
+        // A label with no word does not match the whole-label list: only
+        // punctuation, whitespace, or a decorative glyph that is not `×`.
+        "",
+        "!!!",
+        "---",
+        "   ",
+        "✕",
+        // The whole-label arm is an exact word list, not a subset.
+        "Got it now",
+        // A token is an alphanumeric run, so a digit keeps `close1` from
+        // matching the `close` word.
+        "Close1",
+        "ok2",
+        // The whole-label arm compares the complete word list, so a fragment
+        // of a listed label is not that label: `No` is not `no thanks`, and
+        // `Got` is not `got it`.
+        "No",
+        "Got",
+        "Thanks",
+        "It",
+        "Not",
+        "Now",
+        // The comparison is an ordered list equality, not a set: reversed or
+        // duplicated copy is not the listed label.
+        "Thanks no",
+        "Now not",
+        "It got",
+        "Got got it",
+        // `is_alphanumeric` is Unicode-aware, so a non-ASCII letter is part of
+        // the word it touches and a label beside the glyph is not the glyph.
+        "éclose",
+        "closeé",
+        "é×",
+        "café",
+        // The glyph arm needs the label to be exactly `×` after trimming, not
+        // to start with or contain one, and the trim stops at an alphanumeric
+        // character rather than at any non-letter.
+        "××",
+        "× ×",
+        "×!!×",
+        "×a",
+        "a×",
+        "×1",
+        "1×",
+    ] {
+        let dialog = element(1, Rect::new(400, 300, 200, 200), Role::Dialog);
+        let button = labelled(element(2, Rect::new(500, 480, 80, 16), Role::Button), label);
+        let detected = detect_interruptions(screen(), &graph(vec![dialog, button], Vec::new()));
+        assert!(
+            !detected[0].dismissible,
+            "{label:?} is not a dismiss control"
+        );
+    }
+}
+
+#[test]
+fn a_dismiss_word_glued_to_the_glyph_still_dismisses() {
+    // `×` is a separator for the word split, so an extracted label that joins
+    // the glyph to a dismiss word keeps the word: `×Close` must dismiss exactly
+    // like `Close`.
+    for label in ["×Close", "Close×", "ok×", "×ok", "×Dismiss", "accept×"] {
+        let dialog = element(1, Rect::new(400, 300, 200, 200), Role::Dialog);
+        let close = labelled(element(2, Rect::new(500, 480, 80, 16), Role::Button), label);
+        let detected = detect_interruptions(screen(), &graph(vec![dialog, close], Vec::new()));
+        assert!(detected[0].dismissible, "{label:?} carries a dismiss word");
+    }
+}
+
+#[test]
+fn a_punctuated_dismiss_glyph_still_dismisses() {
+    // `×` is the one label with no alphanumeric word, and the doc lists it as a
+    // dismiss action. It follows the same rule as every other label: other
+    // punctuation around it is a separator.
+    // Any punctuation is a separator, not only ASCII punctuation: `…` and `«»
+    // are not alphanumeric, so they wrap the glyph exactly as `!` and `[` do.
+    for label in ["×", "×!", "[×]", "( × )", "× ...", "…×", "«×»", "×…", "…×…"] {
+        let dialog = element(1, Rect::new(400, 300, 200, 200), Role::Dialog);
+        let close = with_text(element(2, Rect::new(500, 480, 80, 16), Role::Button), label);
+        let detected = detect_interruptions(screen(), &graph(vec![dialog, close], Vec::new()));
+        assert!(detected[0].dismissible, "{label:?} is a dismiss glyph");
+    }
+}
