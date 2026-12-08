@@ -46,7 +46,11 @@ const DISMISS_WORDS: [&str; 8] = [
 ];
 
 /// Whole-label matches that dismiss a surface.
-const DISMISS_LABELS: [&str; 5] = ["got it", "no thanks", "not now", "x", "×"];
+///
+/// `×` is not here: it has no alphanumeric word, so its word list is empty and
+/// would equal the empty word list of every wordless label, making `""` a
+/// dismiss control. [`is_dismiss_glyph`] matches the glyph instead.
+const DISMISS_LABELS: [&str; 4] = ["got it", "no thanks", "not now", "x"];
 
 /// A candidate overlay. Content-free: a box and three flags.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -314,15 +318,51 @@ fn center(rect: Rect) -> Point {
     )
 }
 
+/// The words of a label, split on anything not alphanumeric.
+///
+/// The caller passes a lowercased label; this only splits and drops empty
+/// pieces. `char::is_alphanumeric` is Unicode-aware: a letter such as `é`
+/// belongs to the word it touches, so `éclose` is one token rather than the
+/// word `close`.
+fn label_words(label: &str) -> Vec<&str> {
+    label
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+/// Whether the label is the `×` glyph, possibly wrapped in other punctuation.
+///
+/// `×` is the only listed label with no alphanumeric word, so the word list
+/// cannot match it. Trimming every other mark from both ends lets `×!` and
+/// `[×]` dismiss like `×` without gluing the glyph to a neighbouring word:
+/// `×Close` keeps its `close` word and still dismisses through the word arm.
+fn is_dismiss_glyph(label: &str) -> bool {
+    label.trim_matches(|character: char| !character.is_alphanumeric() && character != '×') == "×"
+}
+
 /// Whether a label reads as a dismiss control.
+///
+/// Punctuation around or between the words is treated as a separator, so a
+/// button reading `Got it!`, `Got-it`, or `No thanks.` dismisses exactly as its
+/// bare form does, and `[×]` dismisses like `×`: UI copy usually punctuates the
+/// label, and a control does not stop dismissing because its sentence does.
+/// Every listed whole label has at least one word, so a wordless label matches
+/// none of them and a decorative glyph or an empty label does not mark a
+/// surface dismissible.
 fn label_dismisses(label: &str) -> bool {
     let normalized = label.trim().to_lowercase();
-    if DISMISS_LABELS.contains(&normalized.as_str()) {
+    let words = label_words(&normalized);
+    if DISMISS_LABELS
+        .iter()
+        .any(|candidate| label_words(candidate) == words)
+    {
         return true;
     }
-    normalized
-        .split(|character: char| !character.is_alphanumeric())
-        .any(|word| DISMISS_WORDS.contains(&word))
+    if is_dismiss_glyph(&normalized) {
+        return true;
+    }
+    words.iter().any(|word| DISMISS_WORDS.contains(word))
 }
 
 /// Whether a surface's elements mention cookies.

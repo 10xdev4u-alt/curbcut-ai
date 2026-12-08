@@ -41,7 +41,10 @@ text reads as a dismiss action — `close`, `dismiss`, `accept`, `agree`, `ok`,
 `okay`, `reject`, `decline`, `got it`, `no thanks`, `not now`, `x`, or `×` — or
 when an alert role sits inside it, because an alert is transient by definition.
 A dismiss control carried in the visible text counts as well as one carried in
-the accessible label.
+the accessible label. Punctuation around or between the words is treated as a
+separator, so `Got it!`, `Got-it`, and `No thanks.` dismiss exactly as `Got it`
+and `No thanks` do, and `[×]` dismisses like `×`. A label made only of
+punctuation is not a dismiss control.
 
 ## API
 
