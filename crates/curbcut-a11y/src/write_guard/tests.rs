@@ -45,15 +45,24 @@ fn session() -> Session {
     Session::new(SessionId(1))
 }
 
+/// The two tokens a write needs, minted by one session.
+fn grants(session: &mut Session) -> (CapabilityToken, CapabilityToken) {
+    (
+        session.grant(Capability::WriteA11y),
+        session.grant(Capability::Act),
+    )
+}
+
 #[test]
 fn a_denied_write_is_a_noop() {
     let sink = SharedSink::default();
     let writes = sink.writes.clone();
     let mut guard = WriteGuard::with_sink(sink);
     let mut session = session();
-    let token = session.grant(Capability::Observe);
+    let observer = session.grant(Capability::Observe);
+    let act = session.grant(Capability::Act);
 
-    let outcome = guard.request(&token, ElementId(7), WriteAction::SetValue);
+    let outcome = guard.request(&observer, &act, ElementId(7), WriteAction::SetValue);
 
     assert_eq!(outcome, WriteOutcome::Denied);
     assert_eq!(guard.denied(), 1);
@@ -70,9 +79,9 @@ fn an_allowed_write_reaches_the_sink_once() {
     let writes = sink.writes.clone();
     let mut guard = WriteGuard::with_sink(sink);
     let mut session = session();
-    let token = session.grant(Capability::WriteA11y);
+    let (write, act) = grants(&mut session);
 
-    let outcome = guard.request(&token, ElementId(7), WriteAction::Invoke);
+    let outcome = guard.request(&write, &act, ElementId(7), WriteAction::Invoke);
 
     assert_eq!(outcome, WriteOutcome::Allowed);
     assert_eq!(guard.len(), 1);
@@ -95,10 +104,10 @@ fn a_revoked_token_is_denied_and_never_writes() {
     let writes = sink.writes.clone();
     let mut guard = WriteGuard::with_sink(sink);
     let mut session = session();
-    let token = session.grant(Capability::WriteA11y);
+    let (write, act) = grants(&mut session);
     session.revoke(Capability::WriteA11y);
 
-    let outcome = guard.request(&token, ElementId(9), WriteAction::Remove);
+    let outcome = guard.request(&write, &act, ElementId(9), WriteAction::Remove);
 
     assert_eq!(outcome, WriteOutcome::Denied);
     assert_eq!(guard.denied(), 1);
@@ -112,11 +121,12 @@ fn every_attempt_is_recorded_in_order() {
     let mut guard = WriteGuard::with_sink(sink);
     let mut session = session();
     let writer = session.grant(Capability::WriteA11y);
+    let act = session.grant(Capability::Act);
     let reader = session.grant(Capability::Observe);
 
-    guard.request(&writer, ElementId(1), WriteAction::SetValue);
-    guard.request(&reader, ElementId(2), WriteAction::Invoke);
-    guard.request(&writer, ElementId(3), WriteAction::Remove);
+    guard.request(&writer, &act, ElementId(1), WriteAction::SetValue);
+    guard.request(&reader, &act, ElementId(2), WriteAction::Invoke);
+    guard.request(&writer, &act, ElementId(3), WriteAction::Remove);
 
     let sequences: Vec<u64> = guard.log().iter().map(|record| record.sequence).collect();
     assert_eq!(sequences, [1, 2, 3]);
@@ -140,10 +150,10 @@ fn every_attempt_is_recorded_in_order() {
 fn a_panicking_sink_cannot_erase_the_attempt() {
     let mut guard = WriteGuard::with_sink(PanickingSink);
     let mut session = session();
-    let token = session.grant(Capability::WriteA11y);
+    let (write, act) = grants(&mut session);
 
     let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
-        guard.request(&token, ElementId(5), WriteAction::Invoke)
+        guard.request(&write, &act, ElementId(5), WriteAction::Invoke)
     }));
 
     assert!(outcome.is_err(), "the sink panic propagates");
@@ -159,11 +169,11 @@ fn a_panicking_sink_cannot_erase_the_attempt() {
 fn the_log_is_bounded_and_the_counters_stay_exact() {
     let mut guard = WriteGuard::new();
     let mut session = session();
-    let token = session.grant(Capability::WriteA11y);
+    let (write, act) = grants(&mut session);
     let total = MAX_RETAINED_RECORDS + 10;
 
     for index in 0..total as u64 {
-        guard.request(&token, ElementId(index), WriteAction::SetValue);
+        guard.request(&write, &act, ElementId(index), WriteAction::SetValue);
     }
 
     assert_eq!(guard.len(), MAX_RETAINED_RECORDS);
@@ -192,10 +202,10 @@ fn a_guard_starts_empty_and_default_matches_new() {
 fn a_noop_guard_admits_a_valid_token_without_writing() {
     let mut guard = WriteGuard::new();
     let mut session = session();
-    let token = session.grant(Capability::WriteA11y);
+    let (write, act) = grants(&mut session);
 
     assert_eq!(
-        guard.request(&token, ElementId(4), WriteAction::SetValue),
+        guard.request(&write, &act, ElementId(4), WriteAction::SetValue),
         WriteOutcome::Allowed
     );
     assert_eq!(guard.len(), 1);
@@ -218,9 +228,9 @@ fn a_record_cannot_carry_content_from_a_sink() {
     let seen = sink.seen.clone();
     let mut guard = WriteGuard::with_sink(sink);
     let mut session = session();
-    let token = session.grant(Capability::WriteA11y);
+    let (write, act) = grants(&mut session);
 
-    let outcome = guard.request(&token, ElementId(7), WriteAction::SetValue);
+    let outcome = guard.request(&write, &act, ElementId(7), WriteAction::SetValue);
 
     assert_eq!(outcome, WriteOutcome::Allowed);
     let record_debug = format!("{:?}", guard.log()[0]);
@@ -251,6 +261,78 @@ fn records_carry_no_content() {
     assert!(dbg.contains("ElementId(7)"));
     assert!(!dbg.contains(CANARY));
     assert!(!dbg.contains("SECRET"));
+}
+
+#[test]
+fn a_write_only_session_cannot_write() {
+    let sink = SharedSink::default();
+    let writes = sink.writes.clone();
+    let mut guard = WriteGuard::with_sink(sink);
+    let mut session = session();
+    let write = session.grant(Capability::WriteA11y);
+
+    // The session holds only WriteA11y, so it cannot mint the Act token the
+    // write path requires.
+    assert!(!session.has(Capability::Act));
+    assert!(session.token(Capability::Act).is_none());
+
+    // The check is live, and the denial comes from the Act check. The Act
+    // grant belongs to another session, so revoking it leaves the Write token
+    // valid: `write.is_valid()` stays true while `act.is_valid()` is false.
+    // Revoking Act in the same session would bump the shared epoch and
+    // invalidate the Write token too, so the Write check alone would deny the
+    // request and this test would pass with the Act check deleted.
+    let mut other = Session::new(SessionId(2));
+    let act = other.grant(Capability::Act);
+    other.revoke(Capability::Act);
+    let outcome = guard.request(&write, &act, ElementId(7), WriteAction::SetValue);
+
+    assert_eq!(outcome, WriteOutcome::Denied);
+    assert_eq!(guard.denied(), 1);
+    assert_eq!(guard.allowed(), 0);
+    assert!(writes.borrow().is_empty(), "a denied write is a no-op");
+}
+
+#[test]
+fn a_session_with_both_grants_can_write() {
+    let sink = SharedSink::default();
+    let writes = sink.writes.clone();
+    let mut guard = WriteGuard::with_sink(sink);
+    let mut session = session();
+    let (write, act) = grants(&mut session);
+
+    assert!(session.has(Capability::WriteA11y) && session.has(Capability::Act));
+    let outcome = guard.request(&write, &act, ElementId(7), WriteAction::Invoke);
+
+    assert_eq!(outcome, WriteOutcome::Allowed);
+    assert_eq!(
+        writes.borrow().as_slice(),
+        [(ElementId(7), WriteAction::Invoke)]
+    );
+}
+
+#[test]
+fn a_write_token_alone_cannot_satisfy_the_act_check() {
+    // One token proves one capability, so it cannot satisfy the Act check.
+    // `request` takes references, so the same token can be passed twice: that
+    // aliasing compiles, and `require` comparing the capability is what denies
+    // it at runtime.
+    let mut guard = WriteGuard::new();
+    let mut session = session();
+    let (write, _act) = grants(&mut session);
+
+    let outcome = guard.request(&write, &write, ElementId(1), WriteAction::Remove);
+
+    assert_eq!(outcome, WriteOutcome::Denied);
+    assert_eq!(guard.denied(), 1);
+
+    // A token for an unrelated capability in the Act slot is denied too, even
+    // when the Write token is the right one.
+    let observer = session.grant(Capability::Observe);
+    let outcome = guard.request(&write, &observer, ElementId(2), WriteAction::Remove);
+
+    assert_eq!(outcome, WriteOutcome::Denied);
+    assert_eq!(guard.denied(), 2);
 }
 
 #[test]

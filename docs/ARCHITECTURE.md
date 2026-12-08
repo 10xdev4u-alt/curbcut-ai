@@ -242,13 +242,15 @@ Implemented in `crates/curbcut-a11y/src/stability.rs`. See
 Implemented in `crates/curbcut-a11y/src/write_guard.rs`. See
 [`docs/WRITE_GUARD.md`](WRITE_GUARD.md).
 
-- `WriteGuard::request` is the only write path. It takes a `CapabilityToken`
-  and checks it against `Capability::WriteA11y`; a revoked token, or one that
-  proves a different capability, is denied and the sink is never called.
+- `WriteGuard::request` is the only write path. It takes two `CapabilityToken`s
+  and checks them against `Capability::WriteA11y` and `Capability::Act`; a
+  revoked token, or one that proves a different capability, is denied and the
+  sink is never called.
 - Every attempt is recorded, allowed or denied, with a sequence number, the
   target `ElementId`, the action, and the outcome. A record carries no content.
-- A session mints the token with `Session::grant`; `Session::revoke` invalidates
-  outstanding tokens.
+- A session mints the tokens with `Session::grant`; `Session::revoke`
+  invalidates outstanding tokens, so revoking either grant closes the write
+  path.
 
 ### 6.6 Motion classification
 

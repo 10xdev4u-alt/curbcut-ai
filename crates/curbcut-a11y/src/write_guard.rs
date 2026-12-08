@@ -1,9 +1,11 @@
 //! Write guard for accessibility actions.
 //!
 //! Nothing in this crate writes to another application unless the caller holds
-//! a valid [`CapabilityToken`] for [`Capability::WriteA11y`]. Every attempt is
-//! recorded, allowed or denied, and a denied attempt never reaches the sink.
-//! See [`../../../docs/WRITE_GUARD.md`](../../../docs/WRITE_GUARD.md).
+//! two valid [`CapabilityToken`]s: one for [`Capability::WriteA11y`] and one for
+//! [`Capability::Act`]. A write changes another application, so both the narrow
+//! accessibility-write grant and the general action grant are required. Every
+//! attempt is recorded, allowed or denied, and a denied attempt never reaches
+//! the sink. See [`../../../docs/WRITE_GUARD.md`](../../../docs/WRITE_GUARD.md).
 
 use std::collections::VecDeque;
 use std::fmt;
@@ -105,8 +107,11 @@ impl WriteSink for NoopSink {
 /// Guards every write attempt behind a capability check.
 ///
 /// [`WriteGuard::request`] is the only write path: it requires a
-/// [`CapabilityToken`], checks it with [`require`], records the attempt, and
-/// calls the sink only when the token proves [`Capability::WriteA11y`].
+/// [`CapabilityToken`] for [`Capability::WriteA11y`] and one for
+/// [`Capability::Act`], checks both with [`require`], records the attempt, and
+/// calls the sink only when both tokens are valid and prove their capability.
+/// One token cannot satisfy both checks: a token proves exactly one capability,
+/// so a session that was granted only [`Capability::WriteA11y`] cannot write.
 pub struct WriteGuard {
     sink: Box<dyn WriteSink>,
     log: VecDeque<WriteRecord>,
@@ -136,19 +141,26 @@ impl WriteGuard {
 
     /// Attempts one write.
     ///
-    /// A token that is revoked, or that proves a different capability, is
-    /// denied: the sink is not called and the attempt is still recorded.
+    /// `write` must prove [`Capability::WriteA11y`] and `act` must prove
+    /// [`Capability::Act`]. A token that is revoked, or that proves a different
+    /// capability, is denied: the sink is not called and the attempt is still
+    /// recorded. A write changes another application, so the narrow
+    /// accessibility-write grant alone is not enough; the general action grant
+    /// is required too.
     ///
     /// The outcome is a property of the token check, so the record is written
     /// before the sink runs. A sink that panics therefore cannot erase the
     /// attempt it may already have carried out.
     pub fn request(
         &mut self,
-        token: &CapabilityToken,
+        write: &CapabilityToken,
+        act: &CapabilityToken,
         target: ElementId,
         action: WriteAction,
     ) -> WriteOutcome {
-        let outcome = if require(token, Capability::WriteA11y).is_ok() {
+        let outcome = if require(write, Capability::WriteA11y).is_ok()
+            && require(act, Capability::Act).is_ok()
+        {
             WriteOutcome::Allowed
         } else {
             WriteOutcome::Denied

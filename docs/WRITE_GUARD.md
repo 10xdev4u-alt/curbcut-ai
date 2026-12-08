@@ -10,8 +10,13 @@ the write path is fenced off behind a capability token instead of a convention.
 ## The rule
 
 - The only way to attempt a write is `WriteGuard::request`.
-- `request` takes a `&CapabilityToken` and checks it with
-  `curbcut_core::capability::require` against `Capability::WriteA11y`.
+- `request` takes two `&CapabilityToken`s: `write`, checked with
+  `curbcut_core::capability::require` against `Capability::WriteA11y`, and
+  `act`, checked against `Capability::Act`. A write changes another
+  application, so the narrow accessibility-write grant alone is not enough; the
+  general action grant is required too. A token proves exactly one capability,
+  so one token cannot satisfy both checks and a write-only session cannot
+  reach the sink.
 - A token that is revoked, or that proves a different capability, is denied.
   The sink is not called, so a denied write is a no-op.
 - **Every attempt is recorded**, allowed or denied, in order. The log is the
@@ -20,8 +25,9 @@ the write path is fenced off behind a capability token instead of a convention.
   denied counters stay exact.
 - A record is written **before** the sink runs, so a sink that panics cannot
   erase the attempt it may already have carried out.
-- A session mints the token with `Session::grant(Capability::WriteA11y)` at the
-  moment of consent. `Session::revoke` invalidates existing tokens.
+- A session mints the two tokens with `Session::grant(Capability::WriteA11y)`
+  and `Session::grant(Capability::Act)` at the moment of consent. `Session::revoke`
+  invalidates existing tokens, so revoking either grant closes the write path.
 
 ## API
 
@@ -31,10 +37,11 @@ use curbcut_core::capability::{Capability, Session};
 use curbcut_core::id::{ElementId, SessionId};
 
 let mut session = Session::new(SessionId(1));
-let token = session.grant(Capability::WriteA11y);
+let write = session.grant(Capability::WriteA11y);
+let act = session.grant(Capability::Act);
 
 let mut guard = WriteGuard::with_sink(MyAdapter);
-let outcome = guard.request(&token, ElementId(7), WriteAction::Invoke);
+let outcome = guard.request(&write, &act, ElementId(7), WriteAction::Invoke);
 assert_eq!(outcome.as_str(), "allowed");
 ```
 
@@ -59,6 +66,9 @@ no-content-logging canary enforces this.
 - a denied write is a no-op and the sink is not called;
 - an allowed write reaches the sink exactly once with the right target and action;
 - a revoked token is denied;
+- a session holding only `WriteA11y` cannot write, and one holding both grants
+  can;
+- a token for the wrong capability in either slot is denied;
 - every attempt is recorded in order, allowed and denied;
 - a sink that panics cannot erase the attempt from the trail;
 - the log stays bounded and the counters stay exact;
