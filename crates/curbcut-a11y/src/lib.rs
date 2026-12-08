@@ -11,8 +11,9 @@
 //! [`../../../docs/STABILITY.md`](../../../docs/STABILITY.md).
 //!
 //! [`write_guard`] is the only write path to another application: it demands a
-//! valid `WriteA11y` capability token and records every attempt, allowed or
-//! denied. See [`../../../docs/WRITE_GUARD.md`](../../../docs/WRITE_GUARD.md).
+//! valid `WriteA11y` capability token and a valid `Act` token, and records
+//! every attempt, allowed or denied. See
+//! [`../../../docs/WRITE_GUARD.md`](../../../docs/WRITE_GUARD.md).
 //!
 //! The platform adapters are added incrementally; see
 //! [`../../../backlog/EPICS.md`](../../../backlog/EPICS.md).

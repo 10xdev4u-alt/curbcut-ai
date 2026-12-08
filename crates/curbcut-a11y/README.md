@@ -13,10 +13,11 @@ detection becomes a vision-only node, and stability tracking assigns
 StableIds across frames with median scroll compensation and a
 Hungarian assignment. The write guard makes `WriteGuard::request`
 the only path to another app: it requires a valid `WriteA11y`
-token, denies and skips the sink otherwise, and records every
-attempt. The differential test measures the reading order and the
-mapped roles against a recorded screen-reader baseline and publishes
-the discrepancy count, so a merge change lowers it or fails. See
+token and a valid `Act` token, denies and skips the sink otherwise,
+and records every attempt. The differential test measures the
+reading order and the mapped roles against a recorded screen-reader
+baseline and publishes the discrepancy count, so a merge change
+lowers it or fails. See
 [`../../docs/MERGE.md`](../../docs/MERGE.md),
 [`../../docs/STABILITY.md`](../../docs/STABILITY.md),
 [`../../docs/WRITE_GUARD.md`](../../docs/WRITE_GUARD.md), and
