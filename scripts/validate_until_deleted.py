@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail if an until-deleted class loses its control statement or review cadence.
 
-Issue #198 found six classes recorded as "until deleted" with no cadence, no
+Issue #198 found classes recorded as "until deleted" with no cadence, no
 maximum lifetime, and no documented deletion affordance. `docs/DATA_INVENTORY.md`
 §Until-deleted classes now names each class's code-level control or the manual
 path owed when persistence ships, and the DPIA sets a review cadence. This
@@ -67,6 +67,22 @@ DOCUMENTS = (
 )
 
 HEADER = "| Class | Declared rule | Deletion control today | Review cadence | Finding |"
+# The section prose spells the number of governed classes. A stale word there is
+# how six stayed in the prose while nine rows carried the rule.
+NUMBER_WORDS = {
+    1: "one",
+    2: "two",
+    3: "three",
+    4: "four",
+    5: "five",
+    6: "six",
+    7: "seven",
+    8: "eight",
+    9: "nine",
+    10: "ten",
+    11: "eleven",
+    12: "twelve",
+}
 CLASSES = {
     "Profiles (DC-13)": ("no delete api", "reset", "manually"),
     "Per-app layouts (DC-14)": (
@@ -92,6 +108,23 @@ CLASSES = {
     ),
     "Backup and encrypted export (DC-28)": ("no export", "manually"),
     "Optional encrypted sync (DC-29)": ("no channel", "nothing is synced", "owed"),
+    "Per-app remembered choices (DC-17)": (
+        "no delete api",
+        "disable_app",
+        "forget",
+        "clear",
+        "no caller",
+    ),
+    "Model files and release keys (DC-31)": (
+        "no delete api",
+        "hash and signature",
+        "manually",
+    ),
+    "Voice catalogue and downloads (DC-35)": (
+        "no delete api",
+        "voicecatalog::clear",
+        "manually",
+    ),
 }
 CONSUMERS = {
     PROFILE_DOC: "DC-13",
@@ -175,6 +208,49 @@ def validate(root: Path) -> list[str]:
         if phrase in flatten(block):
             errors.append(f"the until-deleted section overclaims {phrase!r}")
 
+    # Every inventory row with the until-deleted rule must have a row here, and
+    # every row here must declare that rule. Otherwise a class can keep the
+    # retention with no stated control, cadence, or finding.
+    declared: set[str] = set()
+    for line in inventory.splitlines():
+        stripped = line.strip()
+        if not (stripped.startswith("| DC-") and stripped.endswith("|")):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if len(cells) >= 5 and cells[4] == "until-deleted":
+            declared.add(cells[0])
+    governed = {re.search(r"DC-\d+", label).group(0) for label in CLASSES}
+    for dc in sorted(declared - governed):
+        errors.append(
+            f"{dc} is until-deleted in the inventory but has no row in the "
+            "until-deleted table"
+        )
+    for dc in sorted(governed - declared):
+        errors.append(
+            f"{dc} has an until-deleted row but its inventory retention is not "
+            "'until-deleted'"
+        )
+    table_rows = 0
+    for line in block.splitlines():
+        stripped = line.strip()
+        if not (stripped.startswith("| ") and stripped.endswith("|")):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if len(cells) >= 5 and cells[1] == "until-deleted":
+            table_rows += 1
+    if table_rows != len(CLASSES):
+        errors.append(
+            f"the until-deleted table has {table_rows} until-deleted rows but "
+            f"CLASSES lists {len(CLASSES)}"
+        )
+    word = NUMBER_WORDS.get(len(CLASSES))
+    sentence = f"{word} classes are recorded as until-deleted"
+    if word is None or sentence not in flatten(block):
+        errors.append(
+            f"the until-deleted section does not say "
+            f"'{word} classes are recorded as until-deleted'"
+        )
+
     for label, phrases in CLASSES.items():
         cells = table_cells(block, label)
         if cells is None:
@@ -210,8 +286,14 @@ def validate(root: Path) -> list[str]:
             errors.append(f"inventory {dc} retention is {row[4]!r}, not 'until-deleted'")
 
     dpia = documents[DPIA]
-    if "- **Until-deleted review:**" not in dpia:
+    marker = "- **Until-deleted review:**"
+    if marker not in dpia:
         errors.append("DPIA has no until-deleted review bullet")
+    else:
+        bullet = dpia[dpia.index(marker) :].split("\n\n", 1)[0]
+        for dc in sorted(governed):
+            if dc not in bullet:
+                errors.append(f"the DPIA until-deleted review does not name {dc}")
     for phrase in ("§until-deleted classes", "f-10 stays open"):
         if phrase not in flatten(dpia):
             errors.append(f"DPIA lost {phrase!r}")
@@ -279,6 +361,12 @@ def validate(root: Path) -> list[str]:
         errors.append("F-10 row is truncated")
     elif f10[2] != "OPEN":
         errors.append(f"F-10 status is {f10[2]!r}, not OPEN")
+    elif set(re.findall(r"DC-\d+", f10[3])) != governed:
+        listed = ", ".join(sorted(set(re.findall(r"DC-\d+", f10[3]))))
+        errors.append(
+            f"F-10 affected classes are {listed} but the until-deleted table "
+            f"governs {', '.join(sorted(governed))}"
+        )
     elif f10[-1].strip() != "#198":
         errors.append("F-10 no longer tracks #198")
 
@@ -349,6 +437,63 @@ CASES: tuple[dict[str, object], ...] = (
         "label": "DC-13 rule changed",
         "edit": [(INVENTORY, "| Profiles (DC-13) | until-deleted |", "| Profiles (DC-13) | 90-days |")],
         "expect": "declared rule is '90-days'",
+    },
+    {
+        "label": "DC-17 control statement lost",
+        "edit": [
+            (INVENTORY, "`AppMemory::disable_app`", "`AppMemory::disable_everything`")
+        ],
+        "expect": "Per-app remembered choices (DC-17) lost its control statement",
+    },
+    {
+        "label": "DC-31 manual path lost",
+        "edit": [
+            (INVENTORY, "verified by hash and signature", "verified by file size")
+        ],
+        "expect": "Model files and release keys (DC-31) lost its control statement",
+    },
+    {
+        "label": "DC-35 control statement lost",
+        "edit": [
+            (INVENTORY, "`VoiceCatalog::clear` resets", "`VoiceCatalog::reset` resets")
+        ],
+        "expect": "Voice catalogue and downloads (DC-35) lost its control statement",
+    },
+    {
+        "label": "DC-17 row removed from the table",
+        "edit": [
+            (
+                INVENTORY,
+                "| Per-app remembered choices (DC-17) | until-deleted | No delete API "
+                "is wired to the UI or CLI; `AppMemory::disable_app`, "
+                "`AppMemory::forget`, and `AppMemory::clear` are in-memory methods "
+                "with no caller. | Each DPIA review | F-10 |\n",
+                "",
+            )
+        ],
+        "expect": "until-deleted table has 8 until-deleted rows but CLASSES lists 9",
+    },
+    {
+        "label": "DPIA review bullet drops DC-35",
+        "edit": [(DPIA, "DC-31 and\n  DC-35", "DC-31 and DC-36")],
+        "expect": "the DPIA until-deleted review does not name DC-35",
+    },
+    {
+        "label": "F-10 drops DC-31",
+        "edit": [
+            (
+                FINDINGS,
+                "| DC-13, DC-14, DC-15, DC-17, DC-24, DC-28, DC-29, DC-31, DC-35 |",
+                "| DC-13, DC-14, DC-15, DC-17, DC-24, DC-28, DC-29, DC-35 |",
+            )
+        ],
+        "expect": "F-10 affected classes are DC-13, DC-14, DC-15, DC-17, DC-24, "
+        "DC-28, DC-29, DC-35 but the until-deleted table governs",
+    },
+    {
+        "label": "until-deleted count understated",
+        "edit": [(INVENTORY, "Nine classes are recorded as", "Six classes are recorded as")],
+        "expect": "does not say",
     },
     {
         "label": "DC-24 control statement lost",

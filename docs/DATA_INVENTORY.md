@@ -162,27 +162,38 @@ either one; introducing a row that does is a signal, not a failure.
 
 ## Until-deleted classes
 
-Six classes are recorded as `until-deleted`. There is **no maximum lifetime**
+Nine classes are recorded as `until-deleted`. There is **no maximum lifetime**
 and no timer-driven deletion for any of them, and **no user-facing deletion
-control in the app** exists today: three have in-memory library methods whose
-only callers are process-local CLI commands (DC-14, DC-15, DC-24), profiles
-have only a baseline reset, and two have no code.
+control in the app** exists today:
+
+- Three classes have in-memory library methods whose only callers are
+  process-local CLI commands (DC-14, DC-15, DC-24).
+- Profiles (DC-13) have only a baseline reset.
+- Per-app remembered choices (DC-17) have in-memory methods with no caller.
+- The voice catalogue (DC-35) has an in-memory reset with no caller, and a
+  downloaded voice file is deleted by the user directly.
+- Model files (DC-31) are files on disk that the user deletes directly.
+- Backup and export (DC-28) and optional sync (DC-29) have no delete code at
+  all.
+
 The CLI `forget-layouts`, `forget-layouts-app`, `forget-simplifications`,
 `forget-inbox`, and `forget-inbox-entry` commands are process-local, RAM-only
-affordances for DC-14, DC-15, and DC-24 alone; the other three classes have no
-user-facing control. The table
-names the control that exists or the manual path owed when persistence ships.
-**F-10 stays OPEN** because a documented cadence is not a control. #223 tracks
-user-facing controls and #224 tracks the maximum-lifetime decision.
+affordances for DC-14, DC-15, and DC-24 alone. The table names the control that
+exists or the manual path owed when persistence ships. **F-10 stays OPEN**
+because a documented cadence is not a control. #223 tracks user-facing controls
+and #224 tracks the maximum-lifetime decision.
 
 | Class | Declared rule | Deletion control today | Review cadence | Finding |
 | --- | --- | --- | --- | --- |
 | Profiles (DC-13) | until-deleted | No delete API; `ProfileGraph::reset` restores the baseline only. User must delete the store file manually once persistence ships. | Each DPIA review | F-10 |
 | Per-app layouts (DC-14) | until-deleted | CLI `forget-layouts` calls `LayoutMemory::reset_all` and CLI `forget-layouts-app` calls `LayoutMemory::reset_app` on process-local memories built from stdin; `forget` and `reset_user` remain in-memory library methods, not wired to UI or CLI; user must delete the store file manually once persistence ships. | Each DPIA review | F-10 |
 | Learned simplifications (DC-15) | until-deleted | CLI `forget-simplifications` calls `LearnedSimplification::clear` on a process-local learner built from stdin; `FeedbackLog::clear` remains an in-memory method, not wired to UI or CLI; user must delete the store file manually once persistence ships. | Each DPIA review | F-10 |
+| Per-app remembered choices (DC-17) | until-deleted | No delete API is wired to the UI or CLI; `AppMemory::disable_app`, `AppMemory::forget`, and `AppMemory::clear` are in-memory methods with no caller. | Each DPIA review | F-10 |
 | Interruption inbox (DC-24) | until-deleted | CLI `forget-inbox` calls `Inbox::clear` on a process-local inbox built from stdin; CLI `forget-inbox-entry` calls `Inbox::remove` on a process-local inbox built from stdin, but `Inbox::remove` remains an in-memory method, not wired to UI; the list is RAM only, so there is no file to delete. | Each DPIA review | F-10 |
 | Backup and encrypted export (DC-28) | until-deleted | No export or backup code exists; a user-held file is outside the app and the user deletes it manually. | Each DPIA review | F-10 |
 | Optional encrypted sync (DC-29) | until-deleted | Only `NetworkFeature::Sync` exists; no channel or client, nothing is synced today, and no revocation control. A deletion path is owed before the channel ships. | Each DPIA review | F-10 |
+| Model files and release keys (DC-31) | until-deleted | No delete API; a model file on disk is verified by hash and signature, and the user deletes it manually. | Each DPIA review | F-10 |
+| Voice catalogue and downloads (DC-35) | until-deleted | No delete API is wired to the UI or CLI; `VoiceCatalog::clear` resets the in-memory catalogue, and a downloaded voice file on disk is deleted by the user manually. | Each DPIA review | F-10 |
 
 ## What this inventory does not cover
 
