@@ -51,15 +51,20 @@ A pair below `min_similarity` is not allowed to match and is assigned
 
 ## Scroll compensation
 
-`estimate_scroll_delta` compares every live track with every observation. For
-each track it takes the observation with the nearest centre, records the centre
-difference, and then takes the component-wise median across all tracks. The
-median is robust to one outlier pair; a single mis-paired element cannot move
-the estimate.
+`estimate_scroll_delta` pairs each track with at most one observation and each
+observation with at most one track. Candidate pairs are considered in ascending
+centre distance: the closest pair is taken first, then the next closest pair
+whose track and observation are both still free. A control and its label on one
+rect can therefore claim only one observation between them, while two co-located
+observations support two pairs. It then takes the component-wise median across
+the pairs. The median is robust to one outlier pair; a single mis-paired element
+cannot move the estimate.
 
 A delta is trusted only when at least **two** pairs agree within
-[`SCROLL_CONSENSUS_TOLERANCE`] (2 px). A single pair cannot distinguish a scroll
-from a new element, so it is ignored and the delta is zero.
+[`SCROLL_CONSENSUS_TOLERANCE`] (2 px) and the agreeing pairs are a strict
+majority of all pairs. A single pair cannot distinguish a scroll from a new
+element, so it is ignored, and a split vote is not consensus. A lone track - or
+a lone observation - forms at most one pair, so the same rule returns zero.
 
 The delta is clamped to `±max_scroll_jump` per axis. Each observation is then
 moved by `-delta` with `Observation::aligned_by`, so a rect that scrolled by

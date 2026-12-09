@@ -11,10 +11,11 @@
 //!   and on whether the two label hashes agree; the Hungarian assignment
 //!   minimizes the total cost, so a swap cannot steal a neighbour's identity.
 //! - **Scroll is compensated before matching.** The tracker estimates the
-//!   scroll delta from the nearest-centre pairs, takes the median, clamps it to
-//!   [`StabilityConfig::max_scroll_jump`], and aligns every observation by it.
-//!   A delta is trusted only when at least two pairs agree, so one new element
-//!   cannot invent a scroll.
+//!   scroll delta from one-to-one nearest-centre pairs, takes the median, clamps
+//!   it to [`StabilityConfig::max_scroll_jump`], and aligns every observation by
+//!   it. A delta is trusted only when at least two pairs agree and they are a
+//!   strict majority, and each pair is one track with one observation, so an
+//!   observation no track claims cannot vote for a scroll.
 //! - **A track survives a short gap.** A track missing for more than
 //!   [`StabilityConfig::max_gap_frames`] frames is dropped.
 //! - **Nothing is logged.** An [`Observation`] carries a rect, a label hash, and
@@ -505,37 +506,65 @@ impl StabilityTracker {
         }
     }
 
-    /// Estimates the scroll delta from nearest-centre pairs.
+    /// Estimates the scroll delta from one-to-one nearest-centre pairs.
     ///
-    /// A delta is only trusted when at least two pairs agree within
-    /// [`SCROLL_CONSENSUS_TOLERANCE`]. A single pair cannot tell a scroll from a
-    /// new element, so it is ignored. Centre differences, their squares, and
-    /// the medians are computed in `i64`: two centres can be almost `2^32`
-    /// apart, so an `i32` difference (or its square) would overflow. The square
-    /// and its sum saturate, which keeps every extreme geometry well defined.
+    /// Each track is paired with at most one observation and each observation
+    /// with at most one track. Candidate pairs are considered in ascending
+    /// centre distance: the closest pair is taken first, then the next closest
+    /// pair whose track and observation are both still free. A control and its
+    /// label on one rect can therefore claim only one observation between them,
+    /// while two co-located observations support two pairs. A delta is only
+    /// trusted when at least two pairs agree within
+    /// [`SCROLL_CONSENSUS_TOLERANCE`] and the agreeing pairs are a strict
+    /// majority of all pairs; a single pair cannot tell a scroll from a new
+    /// element, so it is ignored, and a split vote is not consensus. A lone
+    /// track - or a lone observation - forms at most one pair, so the same rule
+    /// returns zero. Centre differences, their squares, and the medians are
+    /// computed in `i64`: two centres can be almost `2^32` apart, so an `i32`
+    /// difference (or its square) would overflow. The square and its sum
+    /// saturate, which keeps every extreme geometry well defined.
     fn estimate_scroll_delta(&self, observations: &[Observation]) -> Point {
-        if self.tracks.len() < 2 || observations.is_empty() {
-            return Point::default();
-        }
-
-        let mut deltas: Vec<(i64, i64)> = Vec::with_capacity(self.tracks.len());
-        for track in &self.tracks {
-            let track_centre = rect_center(track.rect);
-            let tx = i64::from(track_centre.x);
-            let ty = i64::from(track_centre.y);
-            let mut best: Option<(i64, i64, i64)> = None;
-            for obs in observations {
-                let obs_centre = rect_center(obs.rect);
-                let dx = i64::from(obs_centre.x) - tx;
-                let dy = i64::from(obs_centre.y) - ty;
+        // Candidate pairs are one track and one observation, ordered by centre
+        // distance. Taking the closest pair first, and skipping any pair whose
+        // track or observation is already taken, makes the pairing one-to-one:
+        // one new observation can claim at most one track, and a new element
+        // that no track claims does not vote at all.
+        let track_centres: Vec<(i64, i64)> = self
+            .tracks
+            .iter()
+            .map(|track| {
+                let centre = rect_center(track.rect);
+                (i64::from(centre.x), i64::from(centre.y))
+            })
+            .collect();
+        let mut candidates: Vec<(i64, usize, usize)> =
+            Vec::with_capacity(track_centres.len().saturating_mul(observations.len()));
+        for (index, obs) in observations.iter().enumerate() {
+            let centre = rect_center(obs.rect);
+            let ox = i64::from(centre.x);
+            let oy = i64::from(centre.y);
+            for (track_index, (tx, ty)) in track_centres.iter().enumerate() {
+                let dx = ox - tx;
+                let dy = oy - ty;
                 let distance = dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy));
-                if best.is_none_or(|(best_distance, _, _)| distance < best_distance) {
-                    best = Some((distance, dx, dy));
-                }
+                candidates.push((distance, track_index, index));
             }
-            if let Some((_, dx, dy)) = best {
-                deltas.push((dx, dy));
+        }
+        candidates.sort_unstable();
+
+        let mut track_used = vec![false; self.tracks.len()];
+        let mut obs_used = vec![false; observations.len()];
+        let mut deltas: Vec<(i64, i64)> =
+            Vec::with_capacity(self.tracks.len().min(observations.len()));
+        for (_, track_index, obs_index) in candidates {
+            if track_used[track_index] || obs_used[obs_index] {
+                continue;
             }
+            track_used[track_index] = true;
+            obs_used[obs_index] = true;
+            let (tx, ty) = track_centres[track_index];
+            let centre = rect_center(observations[obs_index].rect);
+            deltas.push((i64::from(centre.x) - tx, i64::from(centre.y) - ty));
         }
 
         if deltas.len() < 2 {
@@ -555,7 +584,9 @@ impl StabilityTracker {
                     && ((*y - median_y) as f32).abs() <= tolerance
             })
             .count();
-        if agreement < 2 {
+        // A split vote is not consensus: the agreeing pairs must be a strict
+        // majority of all pairs, so half the pairs cannot claim a scroll.
+        if agreement < 2 || agreement.saturating_mul(2) <= deltas.len() {
             return Point::default();
         }
 
