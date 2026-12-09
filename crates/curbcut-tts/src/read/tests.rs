@@ -407,3 +407,54 @@ fn a_limit_past_the_recorded_length_is_not_read() {
     assert!(cursor.is_done());
     assert_eq!(cursor.limit(), 1);
 }
+
+#[test]
+fn the_documented_boundaries_match_the_code() {
+    // The module doc used to say a newline or a CJK full stop ends a sentence
+    // only when the next character is whitespace; the code ends on them
+    // unconditionally, as these pins and the existing newline/CJK tests show.
+    for (term, text, expected) in [
+        ('\n', "A\nB", "A\n"),
+        ('。', "A。B", "A。"),
+        ('！', "A！B", "A！"),
+        ('？', "A？B", "A？"),
+        ('।', "A।B", "A।"),
+    ] {
+        let mut cursor = ReadingCursor::new(text.len());
+        cursor.from_here(0).unwrap();
+        let first = cursor.next_sentence(text).unwrap();
+        assert_eq!(
+            &text[first.start()..first.end()],
+            expected,
+            "the docs say {term:?} always ends a sentence"
+        );
+    }
+
+    // An ASCII `!` still needs a following space, so `Hi!There` is one chunk.
+    let text = "Hi!There";
+    let mut cursor = ReadingCursor::new(text.len());
+    cursor.from_here(0).unwrap();
+    let first = cursor.next_sentence(text).unwrap();
+    assert_eq!(&text[first.start()..first.end()], "Hi!There");
+
+    let module_doc = include_str!("../read.rs")
+        .lines()
+        .take_while(|line| line.starts_with("//!"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let user_doc = include_str!("../../../../docs/READING_POSITION.md");
+    assert!(
+        !module_doc.contains("ends a sentence when the next character is whitespace"),
+        "the module doc still says a newline or CJK full stop needs a following space"
+    );
+    for doc in [&module_doc, user_doc] {
+        assert!(
+            doc.contains("always ends a sentence"),
+            "the reading docs do not say which terminators always end a sentence"
+        );
+        assert!(
+            doc.contains('।'),
+            "the reading docs do not name the Devanagari danda"
+        );
+    }
+}
