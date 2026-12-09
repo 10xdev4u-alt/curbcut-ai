@@ -308,6 +308,36 @@ fn a_single_pair_cannot_invent_a_scroll() {
 }
 
 #[test]
+fn two_colocated_tracks_cannot_share_one_observation() {
+    // A control and its label sit on the same rect, so a single new element
+    // 400 px away is the nearest observation for both tracks. They are one
+    // pair, not two: the delta stays zero and the new element gets a fresh id.
+    let mut tracker = StabilityTracker::default();
+    let first = tracker.update(
+        0,
+        &[
+            obs("control", 100, 100, 100, 50),
+            obs("label", 100, 100, 100, 50),
+        ],
+    );
+    let old_ids: Vec<_> = first.iter().map(TrackedElement::stable_id).collect();
+    assert_eq!(old_ids.len(), 2);
+
+    let second = tracker.update(1, &[obs("new", 500, 100, 100, 50)]);
+    assert_eq!(
+        tracker.last_scroll_delta(),
+        Point::default(),
+        "one observation is one pair, however many tracks sit on it"
+    );
+    assert_eq!(second.len(), 1);
+    assert!(
+        !old_ids.contains(&second[0].stable_id()),
+        "the new element must not inherit an old id"
+    );
+    assert!(second[0].is_new());
+}
+
+#[test]
 fn a_single_new_element_does_not_fake_a_scroll() {
     let mut tracker = StabilityTracker::default();
     tracker.update(0, &[obs("a", 0, 0, 100, 50), obs("b", 0, 1000, 100, 50)]);
@@ -323,6 +353,273 @@ fn a_single_new_element_does_not_fake_a_scroll() {
     assert_eq!(tracks[1].rect(), Rect::new(500, 500, 100, 50));
     assert!(tracks[1].is_new());
     assert_eq!(tracker.track_count(), 3, "the unmatched track stays live");
+}
+
+#[test]
+fn a_missing_first_of_equally_spaced_tracks_does_not_scroll() {
+    // Three equally spaced elements; the first one disappears and the other
+    // two stay put. Pairing per track would force the middle track onto the
+    // last observation, invent a 40 px scroll, and shift both identities.
+    let mut tracker = StabilityTracker::default();
+    tracker.update(
+        0,
+        &[
+            obs("a", 0, 0, 30, 20),
+            obs("b", 40, 0, 30, 20),
+            obs("c", 80, 0, 30, 20),
+        ],
+    );
+    let second = tracker.update(1, &[obs("b", 40, 0, 30, 20), obs("c", 80, 0, 30, 20)]);
+
+    assert_eq!(
+        tracker.last_scroll_delta(),
+        Point::default(),
+        "a missing element is not a scroll"
+    );
+    assert_eq!(
+        second
+            .iter()
+            .map(TrackedElement::stable_id)
+            .collect::<Vec<_>>(),
+        vec![StableId(2), StableId(3)],
+        "the surviving elements keep their ids"
+    );
+    assert!(second.iter().all(|track| !track.is_new()));
+    assert_eq!(tracker.track_count(), 3, "the missing track stays live");
+}
+
+#[test]
+fn a_missing_middle_track_keeps_a_genuine_scroll() {
+    // The first and third elements scrolled 10 px and the middle one
+    // disappeared. The two genuine observations agree, so the scroll stands.
+    let mut tracker = StabilityTracker::default();
+    tracker.update(
+        0,
+        &[
+            obs("a", 0, 0, 30, 20),
+            obs("b", 40, 0, 30, 20),
+            obs("c", 80, 0, 30, 20),
+        ],
+    );
+    let second = tracker.update(1, &[obs("a", 10, 0, 30, 20), obs("c", 90, 0, 30, 20)]);
+
+    assert_eq!(tracker.last_scroll_delta(), Point::new(10, 0));
+    assert_eq!(
+        second
+            .iter()
+            .map(TrackedElement::stable_id)
+            .collect::<Vec<_>>(),
+        vec![StableId(1), StableId(3)]
+    );
+}
+
+#[test]
+fn a_menu_of_new_elements_does_not_scroll_the_page() {
+    // Two header buttons stay put and a menu opens below them. Nothing moves
+    // and nothing disappears, so the delta must stay zero and the new rows
+    // must not steal the buttons' ids.
+    let mut tracker = StabilityTracker::default();
+    tracker.update(
+        0,
+        &[obs("save", 0, 0, 80, 40), obs("cancel", 200, 0, 80, 40)],
+    );
+    let second = tracker.update(
+        1,
+        &[
+            obs("save", 0, 0, 80, 40),
+            obs("cancel", 200, 0, 80, 40),
+            obs("open", 0, 100, 80, 40),
+            obs("recent", 200, 100, 80, 40),
+        ],
+    );
+
+    assert_eq!(
+        tracker.last_scroll_delta(),
+        Point::default(),
+        "opening a menu is not a scroll"
+    );
+    assert_eq!(
+        second
+            .iter()
+            .map(TrackedElement::stable_id)
+            .collect::<Vec<_>>(),
+        vec![StableId(1), StableId(2), StableId(3), StableId(4)]
+    );
+    assert_eq!(
+        second
+            .iter()
+            .map(TrackedElement::is_new)
+            .collect::<Vec<_>>(),
+        vec![false, false, true, true],
+        "the buttons keep their ids and the new rows are new"
+    );
+}
+
+#[test]
+fn a_common_offset_menu_does_not_scroll_the_page() {
+    // A whole menu row appears at one offset. Matching every observation to a
+    // track would make the two new rows look like two agreeing scroll pairs;
+    // only pairs a track claims may vote.
+    let mut tracker = StabilityTracker::default();
+    tracker.update(0, &[obs("a", 0, 0, 80, 40), obs("b", 200, 0, 80, 40)]);
+    let second = tracker.update(
+        1,
+        &[
+            obs("a", 0, 0, 80, 40),
+            obs("b", 200, 0, 80, 40),
+            obs("c", 100, 0, 80, 40),
+            obs("d", 300, 0, 80, 40),
+        ],
+    );
+
+    assert_eq!(tracker.last_scroll_delta(), Point::default());
+    assert_eq!(
+        second
+            .iter()
+            .map(TrackedElement::stable_id)
+            .collect::<Vec<_>>(),
+        vec![StableId(1), StableId(2), StableId(3), StableId(4)]
+    );
+    assert_eq!(
+        second
+            .iter()
+            .map(TrackedElement::is_new)
+            .collect::<Vec<_>>(),
+        vec![false, false, true, true]
+    );
+}
+
+#[test]
+fn new_elements_do_not_shift_a_genuine_scroll() {
+    // The page scrolled 10 px and a menu appeared 50 px away. The two genuine
+    // pairs agree on 10, so the new rows must not pull the estimate to 50.
+    let mut tracker = StabilityTracker::default();
+    tracker.update(0, &[obs("a", 0, 0, 80, 40), obs("b", 200, 0, 80, 40)]);
+    let second = tracker.update(
+        1,
+        &[
+            obs("a", 10, 0, 80, 40),
+            obs("b", 210, 0, 80, 40),
+            obs("c", 50, 100, 80, 40),
+            obs("d", 250, 100, 80, 40),
+        ],
+    );
+
+    assert_eq!(tracker.last_scroll_delta(), Point::new(10, 0));
+    assert_eq!(
+        second
+            .iter()
+            .map(TrackedElement::stable_id)
+            .collect::<Vec<_>>(),
+        vec![StableId(1), StableId(2), StableId(3), StableId(4)]
+    );
+    assert_eq!(
+        second
+            .iter()
+            .map(TrackedElement::is_new)
+            .collect::<Vec<_>>(),
+        vec![false, false, true, true]
+    );
+}
+
+#[test]
+fn a_new_element_seen_twice_cannot_scroll_the_page() {
+    // One new element reported twice must not count as two agreeing pairs. The
+    // two static buttons claim the observations that match them, so the new
+    // duplicates have no track to vote against.
+    let mut tracker = StabilityTracker::default();
+    tracker.update(
+        0,
+        &[obs("save", 0, 0, 80, 40), obs("cancel", 200, 0, 80, 40)],
+    );
+    let second = tracker.update(
+        1,
+        &[
+            obs("save", 0, 0, 80, 40),
+            obs("cancel", 200, 0, 80, 40),
+            obs("new", 500, 0, 80, 40),
+            obs("new", 500, 0, 80, 40),
+        ],
+    );
+
+    assert_eq!(tracker.last_scroll_delta(), Point::default());
+    assert_eq!(
+        second
+            .iter()
+            .map(TrackedElement::stable_id)
+            .collect::<Vec<_>>(),
+        vec![StableId(1), StableId(2), StableId(3), StableId(4)]
+    );
+    assert_eq!(
+        second
+            .iter()
+            .map(TrackedElement::is_new)
+            .collect::<Vec<_>>(),
+        vec![false, false, true, true]
+    );
+}
+
+#[test]
+fn a_split_vote_does_not_scroll_the_page() {
+    // Two elements stay in place and a new row appears below two elements that
+    // disappeared: the pairs split two genuine zeros against two offset pairs.
+    // A tie must not be read as consensus, and the survivors must keep their
+    // ids.
+    let mut tracker = StabilityTracker::default();
+    tracker.update(
+        0,
+        &[
+            obs("a", 400, 100, 80, 40),
+            obs("b", 200, 100, 80, 40),
+            obs("c", 600, 100, 80, 40),
+            obs("d", 200, 0, 80, 40),
+        ],
+    );
+    let second = tracker.update(
+        1,
+        &[
+            obs("c", 600, 100, 80, 40),
+            obs("d", 200, 0, 80, 40),
+            obs("e", 400, 200, 80, 40),
+            obs("f", 200, 200, 80, 40),
+        ],
+    );
+
+    assert_eq!(
+        tracker.last_scroll_delta(),
+        Point::default(),
+        "a two-two split is not a consensus"
+    );
+    assert_eq!(
+        second
+            .iter()
+            .map(TrackedElement::stable_id)
+            .collect::<Vec<_>>(),
+        vec![StableId(3), StableId(4), StableId(5), StableId(6)]
+    );
+    assert_eq!(
+        second
+            .iter()
+            .map(TrackedElement::is_new)
+            .collect::<Vec<_>>(),
+        vec![false, false, true, true],
+        "the survivors keep their ids and the new row is new"
+    );
+}
+
+#[test]
+fn a_single_track_cannot_trust_two_observations() {
+    // The estimator needs two live tracks as well as two pairs: one track and
+    // two coincident observations is a lone track voting against itself.
+    let mut tracker = StabilityTracker::default();
+    tracker.update(0, &[obs("only", 0, 0, 80, 40)]);
+    let second = tracker.update(
+        1,
+        &[obs("left", 100, 0, 80, 40), obs("right", 100, 0, 80, 40)],
+    );
+
+    assert_eq!(tracker.last_scroll_delta(), Point::default());
+    assert!(second.iter().all(TrackedElement::is_new));
 }
 
 #[test]
