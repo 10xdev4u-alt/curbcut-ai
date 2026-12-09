@@ -437,6 +437,28 @@ fn the_documented_boundaries_match_the_code() {
     let first = cursor.next_sentence(text).unwrap();
     assert_eq!(&text[first.start()..first.end()], "Hi!There");
 
+    // A closing quote only suppresses a split for the ASCII terminators. A
+    // hard terminator splits before the quote, as these two pins show.
+    let text = "\"Hi.\" Next";
+    let mut cursor = ReadingCursor::new(text.len());
+    cursor.from_here(0).unwrap();
+    let first = cursor.next_sentence(text).unwrap();
+    assert_eq!(
+        &text[first.start()..first.end()],
+        "\"Hi.\" Next",
+        "an ASCII full stop before a closing quote does not split"
+    );
+
+    let text = "\"Hi。\" Next";
+    let mut cursor = ReadingCursor::new(text.len());
+    cursor.from_here(0).unwrap();
+    let first = cursor.next_sentence(text).unwrap();
+    assert_eq!(
+        &text[first.start()..first.end()],
+        "\"Hi。",
+        "a hard terminator splits before a closing quote"
+    );
+
     let module_doc = include_str!("../read.rs")
         .lines()
         .take_while(|line| line.starts_with("//!"))
@@ -457,4 +479,15 @@ fn the_documented_boundaries_match_the_code() {
             "the reading docs do not name the Devanagari danda"
         );
     }
+
+    let user_doc_one_line = user_doc.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        !user_doc_one_line.contains("A terminator followed by a closing quote"),
+        "docs/READING_POSITION.md applies the closing-quote rule to every terminator"
+    );
+    assert!(
+        user_doc_one_line
+            .contains("An ASCII `.`, `!`, or `?` followed by a closing quote does not split"),
+        "docs/READING_POSITION.md does not scope the closing-quote rule to ASCII"
+    );
 }

@@ -45,8 +45,9 @@ conservative:
 - A period inside a number does not end a sentence (`3.14` stays whole).
 - A period after an abbreviation does (`Dr. Smith` splits). The caller that
   needs exact boundaries should chunk with `curbcut-understand` first.
-- A terminator followed by a closing quote does not split, so `"Hi." Next` is
-  one chunk.
+- An ASCII `.`, `!`, or `?` followed by a closing quote does not split, so
+  `"Hi." Next` is one chunk. A hard terminator still splits before the quote,
+  so `"Hi。" Next` is `"Hi。` then `" Next`.
 
 ## Lifecycle
 
