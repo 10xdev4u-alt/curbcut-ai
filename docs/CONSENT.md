@@ -16,8 +16,9 @@ asked for this action.
 
 - **No action without consent.** `ConsentGate::authorize` returns
   `ConsentError::NotGranted` unless a granted receipt exists for that action
-  class *and* target role. A receipt for one control does not authorize a
-  different one.
+  class *and* target role. A receipt names no individual control, so it covers
+  every action of that class on that role until it is consumed, cleared, or
+  evicted.
 - **The consequence comes first.** `ConsentPrompt::consequence` is a fixed
   sentence per `ActionClass`. It names what the application will do. It never
   quotes the target's label, so a consent prompt cannot leak screen content.

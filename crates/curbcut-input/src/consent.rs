@@ -495,9 +495,10 @@ impl ConsentGate {
     /// Authorizes one action.
     ///
     /// Returns [`ConsentError::NotGranted`] when no granted receipt exists for
-    /// the action class *and* target role, so a receipt for one control cannot
-    /// authorize a different one. A [`ConsentScope::Once`] receipt is consumed;
-    /// a [`ConsentScope::Session`] receipt stays available.
+    /// the action class *and* target role. A receipt names no individual
+    /// control, so it covers every action of that class on that role and no
+    /// other, until a [`ConsentScope::Once`] receipt is consumed, a
+    /// [`ConsentScope::Session`] receipt is cleared, or the receipt is evicted.
     pub fn authorize(
         &mut self,
         action: ActionClass,
