@@ -294,6 +294,42 @@ fn a_request_due_while_another_plays_replaces_it() {
 }
 
 #[test]
+fn two_requests_on_the_same_tick_start_only_the_last() {
+    // Both requests are due at tick 0, so the second takes the holder from
+    // the first before it sounds. The durations differ, so a player that kept
+    // the first request would speak one tick instead of three.
+    let requests = vec![UtteranceRequest::new(0, 1), UtteranceRequest::new(0, 3)];
+
+    let report = simulate(Ducking::Pause, false, &[], &requests, 6);
+    assert_eq!(report.requests, 2);
+    assert_eq!(report.started, 1, "the replaced request never started");
+    assert_eq!(report.completed, 1);
+    assert_eq!(report.replaced, 1);
+    assert_eq!(report.interrupted, 0, "a replacement is not a reader cut");
+    assert_eq!(report.spoken_ticks, 3, "only the second request sounded");
+    assert!(report.overlap_free());
+}
+
+#[test]
+fn every_same_tick_request_replaces_the_one_before_it() {
+    // Three requests share tick 0. Each later one replaces the one before it,
+    // so two are replaced and only the last is started and completed. Rising
+    // durations make the survivor identifiable from `spoken_ticks` alone.
+    let requests = vec![
+        UtteranceRequest::new(0, 1),
+        UtteranceRequest::new(0, 2),
+        UtteranceRequest::new(0, 3),
+    ];
+
+    let report = simulate(Ducking::Pause, false, &[], &requests, 6);
+    assert_eq!(report.started, 1);
+    assert_eq!(report.completed, 1);
+    assert_eq!(report.replaced, 2);
+    assert_eq!(report.spoken_ticks, 3, "only the third request sounded");
+    assert!(report.overlap_free());
+}
+
+#[test]
 fn a_zero_duration_request_completes_without_a_spoken_tick() {
     let report = simulate(
         Ducking::Pause,
@@ -306,6 +342,20 @@ fn a_zero_duration_request_completes_without_a_spoken_tick() {
     assert_eq!(report.completed, 1);
     assert_eq!(report.spoken_ticks, 0);
     assert_eq!(report.ducked_ticks, 0);
+}
+
+#[test]
+fn a_same_tick_zero_duration_request_replaces_the_one_before_it() {
+    // The second request at tick 0 is the zero-duration one, so it must
+    // replace the first before the first can sound or complete.
+    let requests = vec![UtteranceRequest::new(0, 1), UtteranceRequest::new(0, 0)];
+
+    let report = simulate(Ducking::Pause, false, &[], &requests, 2);
+    assert_eq!(report.started, 1, "the replaced request never started");
+    assert_eq!(report.completed, 1);
+    assert_eq!(report.replaced, 1);
+    assert_eq!(report.spoken_ticks, 0, "only the second request was taken");
+    assert!(report.overlap_free());
 }
 
 #[test]

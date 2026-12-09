@@ -25,7 +25,8 @@ an announcement.**
 4. **The holder is exclusive.** A request that arrives while another utterance
    is held or playing takes the single holder and replaces it. A replacement
    is a user action, not a screen-reader cut, so it is counted in
-   `Report::replaced`.
+   `Report::replaced`. Requests that share a tick replace each other in order,
+   so of a burst on one tick only the last can start.
 
 ## States
 
