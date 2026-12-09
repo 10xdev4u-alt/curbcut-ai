@@ -117,11 +117,13 @@ docs/
   LAYOUT_ANALYSIS.md       Layout analysis: regions, overlap resolution, reading order
   DIRTY_RECT.md            Dirty-rect re-analysis: grid diff, regions, cooldown
   PROFILE_GRAPH.md         Profile graph: 40-setting registry, preview, validation
+  CONFIG_SCHEMA.md         One versioned TOML document: inheritance, validation, defaults
   LAYOUT.md                Layout solver: tile packing and reflow, invariants, fuzz
   DIMMING.md               Dimming: except-regions, scrim plan, reduced motion
   GRID.md                  Icon grid: tile layout, label policy, search
   SHORTCUTS.md             Global shortcut catalog: actions, defaults, rebinding
   PLAN_CACHE.md            Plan cache: bounded LRU plans and opt-in per-app memory
+  UNDERSTANDING_CACHE.md   Understanding cache: encoded results keyed by input and model
   LAYOUT_MEMORY.md         Per-user, per-app, per-window layout memory: migration and reset
   LEARNED_SIMPLIFICATIONS.md Learned simplifications: hashed accept/reject feedback, bounded adaptation
   CONFIRM.md               Confirmation and undo: consequence, outcome, action log
@@ -132,16 +134,19 @@ docs/
   SWITCH_ACCESS.md         Switch access: auto scan, step scan, dwell clicking
   CONSENT.md               Action consent: consequence first, scoped receipt, role-only log
   PROVENANCE.md            Provenance panel: rule links, originals, log-safe hashes
+  RIGHT_TO_EXPLANATION.md  Right to explanation: a plain-language report of every action
   STOP_MOTION.md           Stop-motion mode: freeze carousels, autoplay, countdowns
   ONE_STEP.md              One-step mode: one visible step, progress, Your answers
   FOCUS.md                 Reading ruler and focus lens: lead, dead zone, reduced motion
   ANIMATION.md             Animation policy: 150 ms cap, reduced motion, no vestibular triggers
-  LARGE_TARGETS.md         Large-target mode: 60 px minimum, spacing, no clipping
+  LARGE_TARGETS.md         Large-target mode: 60 px minimum, spacing, no silent clipping
   HIT_TESTING.md           Hit-testing: topmost target wins, half-open edges, delivery limit
   PROTECTED_CONTENT.md     Protected content: DRM, secure desktop, a11y-only fallback
   READING_LEVEL.md         Reading scores: Flesch, FK, SMOG, ARI, script check, cache
+  READING_POSITION.md      Read-aloud position: selection or pointer, remembered across gaps
   JARGON.md                Jargon dictionary and acronym expansion: sources, locales, overrides
   TEXT_CHUNKING.md         Text chunking: headings, list items, tables, sentences, clauses
+  TYPOGRAPHY.md            Typography around a reflow: font fallback, line box, alignment, AA
   INTERRUPTIONS.md         Interruption detection: toast, banner, popup, cookie, paywall
   INTERRUPTION_INBOX.md    Interruption inbox: file, batch by app and kind, review on demand
   ICON_SEMANTICS.md        Icon semantics: accessible label, caption, neighbours, uncertainty
