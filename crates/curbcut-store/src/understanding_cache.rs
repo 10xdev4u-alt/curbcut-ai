@@ -30,8 +30,10 @@
 //! otherwise. See `CC-093`.
 //!
 //! The caller owns the payload encoding and the privacy boundary: a payload may
-//! be derived text, so it must never be logged, and neither the key nor the
-//! ciphertext may be written to a log.
+//! be derived text, so it must never be logged, and neither the keychain key nor
+//! the ciphertext may be written to a log. The cache key is a content hash, a
+//! model version, and a profile id, with no text in any of them, so it is
+//! log-safe; [`UnderstandingCache`]'s `Debug` prints it and each sealed length.
 
 use std::fmt;
 
