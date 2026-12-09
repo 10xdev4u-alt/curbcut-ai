@@ -297,6 +297,56 @@ fn layout_scales_every_target_to_the_minimum() {
 }
 
 #[test]
+fn separation_repeats_until_a_pass_moves_nothing() {
+    // Four ordinary targets on a 1920x1080 screen. The thin target needs more
+    // than one pass to settle, so the first call must run the passes until a
+    // pass moves nothing: no pair inside the spacing, and no false `clipped`.
+    let layout = TargetLayout::default();
+    let bounds = Rect::new(0, 0, 1920, 1080);
+    let inputs = [
+        target(0, 1583, 508, 200, 40),
+        target(1, 1432, 477, 120, 60),
+        target(2, 1459, 863, 4, 59),
+        target(3, 731, 519, 20, 60),
+    ];
+    let laid_out = layout.layout(&inputs, bounds);
+
+    for i in 0..laid_out.len() {
+        for j in (i + 1)..laid_out.len() {
+            assert!(
+                TargetLayout::are_spaced(laid_out[i].rect(), laid_out[j].rect(), 8),
+                "targets {i} and {j} are still closer than the spacing"
+            );
+        }
+    }
+    assert_eq!(laid_out[2].rect(), Rect::new(1841, 195, 60, 885));
+    assert!(
+        !laid_out[2].is_clipped(),
+        "a later pass separates it, so it is not clipped"
+    );
+    for fitted in &laid_out {
+        assert!(!fitted.is_clipped(), "{} was clipped", fitted.id());
+    }
+
+    // Feeding the settled layout back changes neither a rect nor a flag.
+    let refit: Vec<Target> = laid_out
+        .iter()
+        .map(|fitted| Target::new(fitted.id(), fitted.rect()))
+        .collect();
+    let again = layout.layout(&refit, bounds);
+    assert_eq!(
+        again
+            .iter()
+            .map(|fitted| (fitted.rect(), fitted.is_clipped()))
+            .collect::<Vec<_>>(),
+        laid_out
+            .iter()
+            .map(|fitted| (fitted.rect(), fitted.is_clipped()))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn the_documented_rules_match_the_code() {
     let doc = include_str!("../../../../docs/LARGE_TARGETS.md");
     for word in ["large-target", "60", "spacing", "clipped", "scale"] {
