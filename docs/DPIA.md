@@ -157,10 +157,11 @@ probe.
   a basis and a retention rule before it merges; the validator enforces this.
 - **Until-deleted review:** at every scheduled review the reviewer opens
   [`docs/DATA_INVENTORY.md`](DATA_INVENTORY.md) §Until-deleted classes and
-  checks each of DC-13, DC-14, DC-15, DC-24, DC-28 and DC-29: the named code
-  control must still exist, or the statement that the user deletes it manually
-  must still be the honest one. This sets no maximum lifetime. F-10 stays OPEN
-  until a user-facing control exists; the CLI `forget-layouts`,
+  checks each of DC-13, DC-14, DC-15, DC-17, DC-24, DC-28, DC-29, DC-31 and
+  DC-35: the named code control must still exist, or the statement that the
+  user deletes it manually must still be the honest one. This sets no maximum
+  lifetime. F-10 stays OPEN until a user-facing control exists; the CLI
+  `forget-layouts`,
   `forget-simplifications`, and `forget-inbox` commands are process-local,
   RAM-only affordances for DC-14, DC-15, and DC-24 only. See §Audit status below.
 
