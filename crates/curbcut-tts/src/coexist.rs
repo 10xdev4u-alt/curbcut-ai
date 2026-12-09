@@ -415,7 +415,8 @@ struct Holder {
 /// when the reader goes quiet; it is counted once in [`Report::interrupted`]
 /// however many times it is cut. A request that becomes due while another
 /// utterance is held or playing takes the single holder and replaces it, which
-/// [`Report::replaced`] counts. A zero-duration request completes without a
+/// [`Report::replaced`] counts. Requests that share a tick are taken in order,
+/// so of a burst on one tick only the last can start. A zero-duration request completes without a
 /// tick of sound. The report counts any tick where CurbCut and the screen
 /// reader were both audible, so a policy that failed to hold would show up as
 /// `overlaps > 0`.
@@ -453,7 +454,12 @@ pub fn simulate(
 
         // A request that comes due takes the single holder. Whatever was
         // queued or in flight is dropped, and the replacement is counted.
-        if next_request < requests.len() && requests[next_request].at <= tick {
+        //
+        // Every request due on this tick is consumed here, so requests that
+        // share a tick replace each other before the first ever sounds. An
+        // `if` would look at the second one a tick late, after the first had
+        // already started and spoken.
+        while next_request < requests.len() && requests[next_request].at <= tick {
             let request = requests[next_request];
             next_request += 1;
             if queued.is_some() || playing.is_some() {
