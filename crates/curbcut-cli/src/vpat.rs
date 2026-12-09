@@ -378,10 +378,10 @@ pub const WCAG: &[MappingRow] = &[
     MappingRow {
         criterion: "2.5.8 Target Size (Minimum)",
         level: Level::Aa,
-        behavior: "Our targets ≥ 24 px; large mode ≥ 60 px.",
-        status: Status::Supports,
-        note: "",
-        test: "crates/curbcut-render/src/targets/tests.rs#a_small_target_is_scaled_up_to_the_minimum",
+        behavior: "Our overlay targets are scaled to at least 60 px.",
+        status: Status::Partial,
+        note: "except a target with no area or one the overlay bounds cannot hold, which is reported as clipped",
+        test: "crates/curbcut-render/src/targets/tests.rs#a_target_that_cannot_meet_the_minimum_is_clamped_and_marked_clipped",
         kind: TestKind::Automated,
     },
     MappingRow {
