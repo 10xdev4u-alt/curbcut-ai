@@ -96,7 +96,8 @@ a reading order. See [`LAYOUT_ANALYSIS.md`](LAYOUT_ANALYSIS.md).
 - Main is the residual centre; a modal is a small off-edge surface that is
   centred or holds a dialog role; otherwise it is floating.
 - A region at least `containment_ratio` covered by a larger region in the same
-  layer is dropped, and every element is assigned to the region it overlaps
-  most. The largest region is never a modal.
+  layer is dropped, except that `Main` covers only another `Main`: it is the
+  residual, so it never erases a more specific region. Every element is
+  assigned to the region it overlaps most. The largest region is never a modal.
 - Reading order is header, nav, main, aside, footer, modal, floating; elements
   inside a region are ordered by `(y, x, id)`.
