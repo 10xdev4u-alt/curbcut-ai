@@ -98,6 +98,13 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 #[test]
 fn the_documented_rules_match_the_docs() {
     let doc = include_str!("../../../../docs/UNDERSTANDING_CACHE.md");
+    // The cache key is a hash and two identifiers with no text, so it is safe
+    // to log; the section used to say the opposite while `Debug` printed the
+    // key.
+    assert!(
+        !doc.contains("Neither may be logged"),
+        "docs/UNDERSTANDING_CACHE.md says the cache key may not be logged, but Debug prints it"
+    );
     for word in [
         "content hash",
         "model version",
@@ -105,6 +112,7 @@ fn the_documented_rules_match_the_docs() {
         "LRU",
         "plaintext",
         "Cipher",
+        "log-safe",
     ] {
         assert!(
             doc.contains(word),

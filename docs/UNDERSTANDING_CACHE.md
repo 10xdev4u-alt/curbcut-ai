@@ -84,9 +84,9 @@ logging a key.
 
 ## Privacy
 
-The key holds a hash and two identifiers; it holds no text. The stored value is
-ciphertext. Neither may be logged, and a payload is derived text, so it must
-never appear in a log, a dump, or a crash report.
+The key is log-safe: it holds a hash and two identifiers, no text. The stored
+value is ciphertext, which must not be logged, and a payload is derived text,
+so it must never appear in a log, a dump, or a crash report.
 
 `Debug` on `UnderstandingCache` prints the key and the length of each sealed
 value, never a plaintext payload and never the ciphertext bytes. The caller
