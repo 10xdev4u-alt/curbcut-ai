@@ -14,8 +14,9 @@
 //! - **Targets keep their spacing.** After fitting, two targets that are closer
 //!   than the spacing are pushed apart along the axis that needs the smaller
 //!   move, away from each other, in input order. Separation repeats until a
-//!   pass moves nothing, up to a fixed pass limit; a pair that is still too
-//!   close is reported on the later target as `clipped`.
+//!   pass moves nothing, within a bound of one pass per target and never fewer
+//!   than [`MAX_SEPARATION_PASSES`]; a pair that is still too close is
+//!   reported on the later target as `clipped`.
 //!
 //! The layout reads ids and rectangles only; it never sees screen content. See
 //! [`../../../docs/LARGE_TARGETS.md`](../../../docs/LARGE_TARGETS.md).
@@ -30,10 +31,12 @@ pub const MIN_TARGET_PX: u32 = 60;
 /// The default gap between two overlay targets, in pixels.
 pub const MIN_SPACING_PX: u32 = 8;
 
-/// The most separation passes `layout` runs before it keeps the last result.
+/// The fewest separation passes `layout` runs before it keeps the last result.
 ///
 /// A settled layout needs one pass that moves nothing. Ordinary layouts settle
-/// in a few passes; the bound only stops a pathological input from looping.
+/// in a few passes. A long chain of targets can need more than this many passes
+/// to settle, so [`TargetLayout::layout`] runs at least one pass per target as
+/// well; the bound only stops a pathological input from looping.
 const MAX_SEPARATION_PASSES: usize = 512;
 
 /// Identifies one overlay target.
@@ -205,10 +208,11 @@ impl TargetLayout {
     /// Fits every target and separates the ones that are too close.
     ///
     /// Targets are processed in input order and the result keeps that order.
-    /// Separation repeats until a pass moves nothing (up to a fixed pass
-    /// limit), so moving one target does not leave it too close to an earlier
-    /// one. A pair that is still too close after the passes is reported: the
-    /// later target is marked `clipped`.
+    /// Separation repeats until a pass moves nothing, so moving one target does
+    /// not leave it too close to an earlier one. The bound is one pass per
+    /// target and never fewer than [`MAX_SEPARATION_PASSES`], so a long chain
+    /// has room to settle; a pair that is still too close after the passes is
+    /// reported with the later target marked `clipped`.
     pub fn layout(&self, targets: &[Target], bounds: Rect) -> Vec<FittedTarget> {
         let mut fitted: Vec<FittedTarget> = targets
             .iter()
@@ -216,7 +220,8 @@ impl TargetLayout {
             .map(|target| self.fit(target, bounds))
             .collect();
         let spacing = i64::from(self.spacing_px);
-        for _ in 0..MAX_SEPARATION_PASSES {
+        let max_passes = fitted.len().max(MAX_SEPARATION_PASSES);
+        for _ in 0..max_passes {
             let mut moved = false;
             for i in 0..fitted.len() {
                 for j in (i + 1)..fitted.len() {

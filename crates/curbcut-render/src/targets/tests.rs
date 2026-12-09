@@ -356,3 +356,47 @@ fn the_documented_rules_match_the_code() {
         );
     }
 }
+
+#[test]
+fn a_chain_of_more_than_512_targets_settles_in_one_call() {
+    // A step-67 chain of 600 targets needs 538 passes to settle. The cap is at
+    // least one pass per target, so the first call must settle it: no pair
+    // inside the spacing and no false `clipped`. A fixed 512-pass cap failed
+    // this input, leaving one unspaced pair and one clipped target.
+    let layout = TargetLayout::default();
+    let bounds = Rect::new(0, 0, 200_000, 60);
+    let inputs: Vec<Target> = (0..600u64)
+        .map(|i| target(i, 150_000 - 67 * i as i32, 0, 60, 60))
+        .collect();
+
+    let laid_out = layout.layout(&inputs, bounds);
+    for i in 0..laid_out.len() {
+        for j in (i + 1)..laid_out.len() {
+            assert!(
+                TargetLayout::are_spaced(laid_out[i].rect(), laid_out[j].rect(), 8),
+                "targets {i} and {j} are still closer than the spacing"
+            );
+        }
+    }
+    for fitted in &laid_out {
+        assert!(!fitted.is_clipped(), "{} was clipped", fitted.id());
+    }
+
+    // A layout with no unspaced pair is a fixed point: the next call moves
+    // nothing, so a refeed returns the same rects and flags.
+    let refit: Vec<Target> = laid_out
+        .iter()
+        .map(|fitted| Target::new(fitted.id(), fitted.rect()))
+        .collect();
+    let again = layout.layout(&refit, bounds);
+    assert_eq!(
+        again
+            .iter()
+            .map(|fitted| (fitted.rect(), fitted.is_clipped()))
+            .collect::<Vec<_>>(),
+        laid_out
+            .iter()
+            .map(|fitted| (fitted.rect(), fitted.is_clipped()))
+            .collect::<Vec<_>>()
+    );
+}
