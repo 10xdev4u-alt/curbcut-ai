@@ -37,9 +37,10 @@ rather than reporting a selection that was never read.
 
 ## Boundaries
 
-A newline or a CJK full stop always ends a sentence. `.`, `!`, and `?` end
-one when the next character is whitespace or the end of the text. The rule is
-deliberately conservative:
+A newline, a CJK full stop (`。`, `！`, `？`), or a Devanagari danda (`।`)
+always ends a sentence. An ASCII `.`, `!`, or `?` ends one when the next
+character is whitespace or the end of the text. The rule is deliberately
+conservative:
 
 - A period inside a number does not end a sentence (`3.14` stays whole).
 - A period after an abbreviation does (`Dr. Smith` splits). The caller that

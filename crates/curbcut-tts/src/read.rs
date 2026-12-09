@@ -19,9 +19,10 @@
 //! - **Only positions and counts leave the reader.** The cursor stores offsets
 //!   and a length, never content, and its `Debug` output is offsets only.
 //!
-//! Sentence boundaries are heuristic: a `.`, `!`, `?`, newline, or a CJK full
-//! stop ends a sentence when the next character is whitespace or the end of the
-//! text. A period inside a number (`3.14`) does not end one; a period after an
+//! Sentence boundaries are heuristic: a newline, a CJK full stop (`。`, `！`,
+//! `？`), or a Devanagari danda (`।`) always ends a sentence. An ASCII `.`, `!`,
+//! or `?` ends one when the next character is whitespace or the end of the text.
+//! A period inside a number (`3.14`) does not end one; a period after an
 //! abbreviation (`Dr.`) does. The caller that needs exact boundaries should
 //! chunk with `curbcut-understand`'s text chunker first.
 
@@ -301,9 +302,10 @@ impl ReadingCursor {
 
 /// The index one past the end of the sentence that starts at byte 0 of `slice`.
 ///
-/// A newline or a CJK full stop always ends a sentence. `.`, `!`, and `?` end
-/// one only when the next character is whitespace or the slice ends. Returns
-/// `slice.len()` when there is no terminator.
+/// A newline, a CJK full stop (`。`, `！`, `？`), or a Devanagari danda (`।`)
+/// always ends a sentence. An ASCII `.`, `!`, or `?` ends one only when the
+/// next character is whitespace or the slice ends. Returns `slice.len()` when
+/// there is no terminator.
 fn sentence_end(slice: &str) -> usize {
     for (at, ch) in slice.char_indices() {
         let consumed = at + ch.len_utf8();
