@@ -146,10 +146,23 @@ pub trait Cipher {
 /// The stored value is the ciphertext of the payload, keyed by
 /// [`UnderstandingKey`]. Capacity is a number of entries, not bytes, matching
 /// [`crate::plan_cache::PlanCache`].
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct UnderstandingCache<C: Cipher> {
     inner: LruCache<UnderstandingKey, SecureBuffer>,
     cipher: C,
+}
+
+impl<C: Cipher> fmt::Debug for UnderstandingCache<C> {
+    /// Formats the cache key and each sealed value's length.
+    ///
+    /// The cipher is omitted on purpose: the platform adapter holds the
+    /// keychain key, so its `Debug` is key material and must never reach a
+    /// log, a dump, or a crash report.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UnderstandingCache")
+            .field("inner", &self.inner)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<C: Cipher> UnderstandingCache<C> {

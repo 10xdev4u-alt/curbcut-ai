@@ -446,3 +446,174 @@ fn a_cipher_error_names_no_detail() {
         assert!(!text.contains("keychain"));
     }
 }
+
+/// A cipher shaped like a platform adapter: it holds the keychain key.
+///
+/// Its derived `Debug` prints the key, which is why the cache must not format
+/// the cipher.
+#[derive(Debug, Clone)]
+struct KeychainCipher {
+    key: [u8; 16],
+}
+
+impl Cipher for KeychainCipher {
+    fn seal(&self, plaintext: &[u8]) -> Result<Vec<u8>, CipherError> {
+        Ok(plaintext.iter().map(|byte| byte ^ self.key[0]).collect())
+    }
+
+    fn open(&self, sealed: &[u8]) -> Result<Vec<u8>, CipherError> {
+        Ok(sealed.iter().map(|byte| byte ^ self.key[0]).collect())
+    }
+}
+
+/// The full synthetic key as decimal `Debug` prints it.
+const KEY_DECIMAL: &str =
+    "222, 173, 190, 239, 222, 173, 190, 239, 222, 173, 190, 239, 222, 173, 190, 239";
+
+/// Collapses a dump so one set of key needles matches every format.
+///
+/// Pretty `Debug` separates list items with `,\n` and indentation, alternate
+/// hex prefixes every byte with `0x`, and `{:+?}` prefixes integers with `+`,
+/// so no raw dump contains the compact form of the key. Removing that
+/// punctuation and case makes a leak visible whatever the format.
+fn normalize(dump: &str) -> String {
+    let stripped: String = dump
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '+')
+        .flat_map(char::to_lowercase)
+        .collect();
+    stripped.replace("0x", "")
+}
+
+#[test]
+fn debug_prints_the_key_and_sealed_lengths_but_not_the_cipher() {
+    let mut cache = UnderstandingCache::new(
+        4,
+        KeychainCipher {
+            key: [
+                0xDE, 0xAD, 0xBE, 0xEF, 0xDE, 0xAD, 0xBE, 0xEF, 0xDE, 0xAD, 0xBE, 0xEF, 0xDE, 0xAD,
+                0xBE, 0xEF,
+            ],
+        },
+    );
+    cache
+        .store(
+            UnderstandingKey::new(
+                ContentHash::new(42),
+                ModelVersion::new("m1"),
+                ProfileId::custom("read"),
+            ),
+            b"derived text that must not appear",
+        )
+        .unwrap();
+
+    let compact = format!("{cache:?}");
+    let alternate = format!("{cache:#?}");
+    let hex = format!("{cache:x?}");
+    let alternate_hex = format!("{cache:#x?}");
+
+    // Every claimed format is pinned exactly. Any extra field -- the cipher in
+    // particular -- changes the text, so a leak that only appears under
+    // `{:#?}` or `{:#x?}` cannot pass by leaving the compact dump untouched.
+    assert_eq!(
+        compact,
+        r#"UnderstandingCache { inner: LruCache { capacity: 4, entries: [(UnderstandingKey { content: ContentHash(42), model: ModelVersion("m1"), profile: ProfileId("custom:read") }, SecureBuffer { len: 33, zeroized: false })] }, .. }"#,
+        "the compact dump is the key and each sealed value's length"
+    );
+    assert_eq!(
+        alternate,
+        r#"UnderstandingCache {
+    inner: LruCache {
+        capacity: 4,
+        entries: [
+            (
+                UnderstandingKey {
+                    content: ContentHash(
+                        42,
+                    ),
+                    model: ModelVersion(
+                        "m1",
+                    ),
+                    profile: ProfileId(
+                        "custom:read",
+                    ),
+                },
+                SecureBuffer {
+                    len: 33,
+                    zeroized: false,
+                },
+            ),
+        ],
+    },
+    ..
+}"#,
+        "the alternate dump carries no cipher"
+    );
+    assert_eq!(
+        hex,
+        r#"UnderstandingCache { inner: LruCache { capacity: 4, entries: [(UnderstandingKey { content: ContentHash(2a), model: ModelVersion("m1"), profile: ProfileId("custom:read") }, SecureBuffer { len: 21, zeroized: false })] }, .. }"#,
+        "the hex dump carries no cipher"
+    );
+    assert_eq!(
+        alternate_hex,
+        r#"UnderstandingCache {
+    inner: LruCache {
+        capacity: 0x4,
+        entries: [
+            (
+                UnderstandingKey {
+                    content: ContentHash(
+                        0x2a,
+                    ),
+                    model: ModelVersion(
+                        "m1",
+                    ),
+                    profile: ProfileId(
+                        "custom:read",
+                    ),
+                },
+                SecureBuffer {
+                    len: 0x21,
+                    zeroized: false,
+                },
+            ),
+        ],
+    },
+    ..
+}"#,
+        "the alternate hex dump carries no cipher"
+    );
+
+    // A second net for formats the pins do not spell out: sign-plus and upper
+    // hex. The needles are the shapes the key takes in a derived dump, so each
+    // one can fire: the decimal list (compact or alternate), a two-byte decimal
+    // window, the compact hex list, and a two-byte hex window.
+    let needles = [
+        normalize(KEY_DECIMAL),
+        "222,173".to_string(),
+        "de,ad,be,ef".to_string(),
+        "de,ad".to_string(),
+        "cipher".to_string(),
+        "keychaincipher".to_string(),
+    ];
+    for (label, dump) in [
+        ("compact", compact),
+        ("alternate", alternate),
+        ("hex", hex),
+        ("alternate hex", alternate_hex),
+        ("sign plus", format!("{cache:+?}")),
+        ("upper hex", format!("{cache:X?}")),
+    ] {
+        let normalized = normalize(&dump);
+        for leak in &needles {
+            assert!(
+                !normalized.contains(leak),
+                "{label} printed the key as {leak:?}: {dump}"
+            );
+        }
+        assert!(
+            !normalized.contains("derivedtext"),
+            "{label} printed the payload: {dump}"
+        );
+    }
+}
