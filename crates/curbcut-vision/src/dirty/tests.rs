@@ -436,6 +436,22 @@ fn the_document_describes_the_trigger() {
     assert!(doc.contains("cooldown"));
     assert!(doc.contains("ReanalysisTrigger"));
     assert!(!doc.contains(CANARY));
+
+    // `diff` returns `Option<ChangeReport>`, so a sketch that binds it as a
+    // report and reads `report.regions` cannot compile. The trigger sketch
+    // already uses `if let Some`, so the two must agree about fallibility.
+    assert!(
+        !doc.contains("let report = dirty::diff"),
+        "docs/DIRTY_RECT.md treats diff() as infallible"
+    );
+    assert!(
+        doc.contains("let report: Option<ChangeReport> = dirty::diff"),
+        "docs/DIRTY_RECT.md does not annotate diff()'s Option"
+    );
+    assert!(
+        doc.contains("too short"),
+        "docs/DIRTY_RECT.md does not say when diff() returns None"
+    );
 }
 
 #[test]

@@ -50,8 +50,10 @@ use curbcut_core::types::Rect;
 use curbcut_vision::dirty::{self, DirtyConfig, ReanalysisTrigger};
 
 let config = DirtyConfig::default();
-let report = dirty::diff(previous, next, width, height, &config);
-// report.regions: Vec<Rect>, report.significant: bool
+let report: Option<ChangeReport> = dirty::diff(previous, next, width, height, &config);
+// None when a frame is too short for width * height * 4 bytes, a dimension is
+// zero, or the pixel count overflows. Some(report) exposes
+// report.regions: Vec<Rect> and report.significant: bool
 
 let mut trigger = ReanalysisTrigger::new(config);
 if let Some(report) = trigger.observe(frame, width, height) {
