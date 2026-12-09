@@ -452,6 +452,22 @@ fn the_document_describes_the_trigger() {
         doc.contains("too short"),
         "docs/DIRTY_RECT.md does not say when diff() returns None"
     );
+    // The annotation names `ChangeReport`, so the sketch's import line must
+    // make that type available. A reader copying the block verbatim otherwise
+    // gets E0425 on the annotation line.
+    assert!(
+        doc.contains(
+            "use curbcut_vision::dirty::{self, ChangeReport, DirtyConfig, ReanalysisTrigger};"
+        ),
+        "docs/DIRTY_RECT.md annotates `ChangeReport` without importing it"
+    );
+    // A short frame and a `usize` byte-length overflow are different `None`
+    // paths; `cell_means` multiples the pixel count by four after the pixel
+    // product, so "the pixel count overflows" understates it.
+    assert!(
+        doc.contains("byte length overflows"),
+        "docs/DIRTY_RECT.md does not name the byte-length overflow"
+    );
 }
 
 #[test]

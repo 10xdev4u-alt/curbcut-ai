@@ -47,13 +47,13 @@ time and returns a `ChangeReport` only when re-analysis should run.
 
 ```rust
 use curbcut_core::types::Rect;
-use curbcut_vision::dirty::{self, DirtyConfig, ReanalysisTrigger};
+use curbcut_vision::dirty::{self, ChangeReport, DirtyConfig, ReanalysisTrigger};
 
 let config = DirtyConfig::default();
 let report: Option<ChangeReport> = dirty::diff(previous, next, width, height, &config);
 // None when a frame is too short for width * height * 4 bytes, a dimension is
-// zero, or the pixel count overflows. Some(report) exposes
-// report.regions: Vec<Rect> and report.significant: bool
+// zero, or the declared pixel count or its byte length overflows.
+// Some(report) exposes report.regions: Vec<Rect> and report.significant: bool
 
 let mut trigger = ReanalysisTrigger::new(config);
 if let Some(report) = trigger.observe(frame, width, height) {
