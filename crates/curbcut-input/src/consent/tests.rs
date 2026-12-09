@@ -253,3 +253,23 @@ fn the_document_describes_the_flow() {
     assert!(doc.contains("is_valid"));
     assert!(!doc.contains(CANARY));
 }
+
+#[test]
+fn the_document_scopes_a_receipt_to_its_class_and_role() {
+    // A receipt names an action class and a target role, never an individual
+    // control. The first rule used to say a receipt for one control does not
+    // authorize a different one, which the gate cannot promise: it has no
+    // control identity to key on.
+    let doc = include_str!("../../../../docs/CONSENT.md");
+    let source = include_str!("../consent.rs");
+    for text in [doc, source] {
+        assert!(
+            !text.contains("one control"),
+            "the consent documentation claims a receipt is scoped to one control, but a receipt names only a class and a role"
+        );
+    }
+    assert!(
+        doc.contains("names no individual control"),
+        "docs/CONSENT.md does not say a receipt names no individual control"
+    );
+}
