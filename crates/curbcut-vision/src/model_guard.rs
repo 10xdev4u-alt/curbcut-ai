@@ -55,7 +55,10 @@ impl fmt::Display for VerificationError {
 impl std::error::Error for VerificationError {}
 
 /// A pinned model artifact.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// `Debug` omits the pinned digest and the release signature: `MODEL_GUARD.md`
+/// says a digest is not safe to log, and this type is what a dump would show.
+#[derive(Clone, PartialEq, Eq)]
 pub struct ModelSpec {
     /// Model id, such as `det-v2`.
     pub id: String,
@@ -69,6 +72,19 @@ pub struct ModelSpec {
     pub signature: String,
     /// Id of the key that produced the signature.
     pub key_id: String,
+}
+
+impl fmt::Debug for ModelSpec {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ModelSpec")
+            .field("id", &self.id)
+            .field("version", &self.version)
+            .field("sha256_len", &self.sha256.len())
+            .field("size_bytes", &self.size_bytes)
+            .field("signature_len", &self.signature.len())
+            .field("key_id", &self.key_id)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ModelSpec {
@@ -104,9 +120,20 @@ impl ModelSpec {
 }
 
 /// The set of pinned models, read from `models/manifest.json` by the updater.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+///
+/// `Debug` prints the model ids only; each spec redacts its own digest.
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct Manifest {
     models: Vec<ModelSpec>,
+}
+
+impl fmt::Debug for Manifest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let ids: Vec<&str> = self.models.iter().map(|model| model.id.as_str()).collect();
+        f.debug_struct("Manifest")
+            .field("model_ids", &ids)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Manifest {
@@ -428,6 +455,535 @@ mod tests {
         );
         spec.signature = key.sign(&spec.signature_message());
         (spec, key)
+    }
+
+    /// Asserts no window of `secret` of at least eight characters is in `dump`.
+    ///
+    /// A dump that prints a prefix, a suffix, or a middle slice of the digest
+    /// or the signature contains one of these windows.
+    fn assert_no_slice(dump: &str, secret: &str, what: &str) {
+        let haystack = dump.to_lowercase();
+        for window in secret.as_bytes().windows(8) {
+            let window = std::str::from_utf8(window).expect("the window is ASCII");
+            assert!(
+                !haystack.contains(window),
+                "{what} printed the slice {window:?}: {dump}"
+            );
+        }
+    }
+
+    /// Asserts one format renders exactly the safe fields and no secret.
+    ///
+    /// `assert_redacted` is also run, so a leak that the exact string would
+    /// only reveal by eye is named as the digest or the signature.
+    macro_rules! assert_dump {
+        ($label:literal, $format:literal, $value:expr, $reference:expr, $digest:expr, $signature:expr) => {{
+            let dump = format!($format, $value);
+            let wanted = expected(format!($format, $reference));
+            assert_eq!(dump, wanted, "{} is exactly the safe fields", $label);
+            assert_redacted(&dump, $digest, $signature, $label);
+        }};
+    }
+
+    /// A stand-in with `ModelSpec`'s safe fields.
+    ///
+    /// Its derived `Debug` renders the same field names and values under the
+    /// same width, fill, precision, and sign flags as the hand-written impl,
+    /// but without `..`. [`expected`] adds the type name and the marker, so one
+    /// comparison pins every formatter flag exactly.
+    #[derive(Debug)]
+    #[expect(
+        dead_code,
+        reason = "the fields are read through the derived Debug, which the lint ignores"
+    )]
+    struct SafeSpec<'a> {
+        id: &'a str,
+        version: &'a str,
+        sha256_len: usize,
+        size_bytes: u64,
+        signature_len: usize,
+        key_id: &'a str,
+    }
+
+    /// The manifest stand-in: the model ids and nothing else.
+    #[derive(Debug)]
+    #[expect(
+        dead_code,
+        reason = "the field is read through the derived Debug, which the lint ignores"
+    )]
+    struct SafeManifest {
+        model_ids: Vec<String>,
+    }
+
+    /// The exact dump the stand-in implies: its type name and `..`.
+    fn expected(reference: String) -> String {
+        // Only the leading type name is rewritten: a field value is printed
+        // verbatim, so an id such as `SafeSpec` must stay as it is.
+        let reference = if let Some(rest) = reference.strip_prefix("SafeManifest {") {
+            format!("Manifest {{{rest}")
+        } else {
+            let rest = reference.strip_prefix("SafeSpec {").unwrap_or_else(|| {
+                panic!("a stand-in dump starts with its type name: {reference:?}")
+            });
+            format!("ModelSpec {{{rest}")
+        };
+        if let Some(body) = reference.strip_suffix("\n}") {
+            format!("{body}\n    ..\n}}")
+        } else {
+            let body = reference
+                .strip_suffix(" }")
+                .unwrap_or_else(|| panic!("a struct dump ends with a brace: {reference:?}"));
+            format!("{body}, .. }}")
+        }
+    }
+
+    /// Asserts no dump carries the digest or the signature.
+    fn assert_redacted(dump: &str, digest: &str, signature: &str, what: &str) {
+        assert!(
+            !dump.contains(digest),
+            "{what} printed the pinned digest: {dump}"
+        );
+        assert!(
+            !dump.contains(signature),
+            "{what} printed the release signature: {dump}"
+        );
+        assert_no_slice(dump, digest, what);
+        assert_no_slice(dump, signature, what);
+    }
+
+    #[test]
+    fn debug_never_prints_the_digest_or_the_signature() {
+        let (spec, key) = spec_and_key();
+        let digest = spec.sha256.clone();
+        let signature = key.sign(&spec.signature_message()).clone();
+        let safe = SafeSpec {
+            id: &spec.id,
+            version: &spec.version,
+            sha256_len: spec.sha256.len(),
+            size_bytes: spec.size_bytes,
+            signature_len: spec.signature.len(),
+            key_id: &spec.key_id,
+        };
+
+        // The single-flag states a caller can set, then eleven two-flag
+        // combinations a format string can spell. Width and precision are
+        // `usize`, so no finite list covers every value; a branch keyed to a
+        // width or a combination this list does not name is out of reach, and
+        // neither impl reads a formatter getter.
+        assert_dump!("the compact dump", "{:?}", spec, safe, &digest, &signature);
+        assert_dump!(
+            "the alternate dump",
+            "{:#?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!("the hex dump", "{:x?}", spec, safe, &digest, &signature);
+        assert_dump!(
+            "the alternate hex dump",
+            "{:#x?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the sign-plus dump",
+            "{:+?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the sign-minus dump",
+            "{:-?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the zero-padded dump",
+            "{:08?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!("the fill dump", "{:*<60?}", spec, safe, &digest, &signature);
+        assert_dump!(
+            "the right-aligned dump",
+            "{:>60?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the centred dump",
+            "{:^60?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the zero-fill dump",
+            "{:0>60?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the alternate fill dump",
+            "{:*<#60?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the precision dump",
+            "{:.3?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!("the width dump", "{:42?}", spec, safe, &digest, &signature);
+        assert_dump!(
+            "the alternate centred dump",
+            "{:^#60?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the alternate width dump",
+            "{:#60?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the sign-plus zero-padded width dump",
+            "{:+08?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the sign-plus precision dump",
+            "{:+.3?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the left-aligned dump",
+            "{:<60?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the right-aligned fill dump",
+            "{:*>60?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the centred fill dump",
+            "{:*^60?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the width-only dump",
+            "{:60?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the alternate sign-minus dump",
+            "{:-#?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the alternate sign-plus dump",
+            "{:+#?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the dash-fill left dump",
+            "{:-<60?}",
+            spec,
+            safe,
+            &digest,
+            &signature
+        );
+
+        let safe_manifest = SafeManifest {
+            model_ids: vec![spec.id.clone()],
+        };
+        let manifest = Manifest::new(vec![spec]);
+        assert_dump!(
+            "the compact manifest dump",
+            "{:?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the alternate manifest dump",
+            "{:#?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the hex manifest dump",
+            "{:x?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the alternate hex manifest dump",
+            "{:#x?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the sign-plus manifest dump",
+            "{:+?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the sign-minus manifest dump",
+            "{:-?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the zero-padded manifest dump",
+            "{:08?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the fill manifest dump",
+            "{:*<60?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the right-aligned manifest dump",
+            "{:>60?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the centred manifest dump",
+            "{:^60?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the zero-fill manifest dump",
+            "{:0>60?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the alternate fill manifest dump",
+            "{:*<#60?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the precision manifest dump",
+            "{:.3?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the width manifest dump",
+            "{:42?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the alternate centred manifest dump",
+            "{:^#60?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the alternate width manifest dump",
+            "{:#60?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the sign-plus zero-padded width manifest dump",
+            "{:+08?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the sign-plus precision manifest dump",
+            "{:+.3?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the left-aligned manifest dump",
+            "{:<60?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the right-aligned fill manifest dump",
+            "{:*>60?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the centred fill manifest dump",
+            "{:*^60?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the width-only manifest dump",
+            "{:60?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the alternate sign-minus manifest dump",
+            "{:-#?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the alternate sign-plus manifest dump",
+            "{:+#?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the dash-fill left manifest dump",
+            "{:-<60?}",
+            manifest,
+            safe_manifest,
+            &digest,
+            &signature
+        );
+    }
+
+    #[test]
+    fn a_two_model_manifest_prints_both_ids_in_order() {
+        let (first, _) = spec_and_key();
+        let mut second = first.clone();
+        second.id = "det-v3".to_string();
+        let digest = first.sha256.clone();
+        let signature = first.signature.clone();
+        let safe = SafeManifest {
+            model_ids: vec![first.id.clone(), second.id.clone()],
+        };
+        let manifest = Manifest::new(vec![first, second]);
+        assert_dump!(
+            "the compact manifest dump",
+            "{:?}",
+            manifest,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the alternate manifest dump",
+            "{:#?}",
+            manifest,
+            safe,
+            &digest,
+            &signature
+        );
+        assert_dump!(
+            "the alternate fill manifest dump",
+            "{:*<#60?}",
+            manifest,
+            safe,
+            &digest,
+            &signature
+        );
     }
 
     #[test]
