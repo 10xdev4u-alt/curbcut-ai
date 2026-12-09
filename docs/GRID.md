@@ -52,8 +52,12 @@ them so the checks cannot be vacuous.
 
 - non-empty;
 - plain text on one line: no control character and no invisible format character
-  (the soft hyphen, zero-width spaces and joiners, the line and paragraph
-  separators, the bidi overrides and isolates, and the byte-order mark);
+  (every `Cf` character with no visible glyph: the soft hyphen, zero-width
+  spaces and joiners, the line and paragraph separators, the bidi marks,
+  overrides and isolates, the Mongolian vowel separator, the deprecated
+  embedding controls, the interlinear annotation anchors, the Egyptian,
+  shorthand, and musical format controls, the tag characters, and the
+  byte-order mark);
 - at most `MAX_LABEL_WORDS` (8) words.
 
 `MAX_LABEL_WORDS` is defined in `curbcut_core::types` and re-exported here, so

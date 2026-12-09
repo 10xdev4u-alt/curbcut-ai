@@ -210,25 +210,47 @@ pub fn validate_label(label: &str) -> Result<(), LabelError> {
 
 /// Whether a character can appear in a plain one-line label.
 ///
-/// Control characters are rejected, and so are the line and paragraph
-/// separators and the format characters that can hide, join, or reorder text:
-/// the soft hyphen, the zero-width spaces and joiners, the bidi overrides and
-/// isolates, and the byte-order mark. None of them are visible, so a label
-/// containing one is not plain text on one line.
+/// Control characters are rejected, and so is every Unicode format character
+/// (`Cf`) that renders nothing: the soft hyphen, the zero-width spaces and
+/// joiners, the bidi marks, overrides, and isolates, the line and paragraph
+/// separators, the Mongolian vowel separator, the deprecated embedding
+/// controls, the interlinear annotation anchors, the Egyptian, shorthand, and
+/// musical format controls, the tag characters, and the byte-order mark. A
+/// label containing one is not plain text on one line.
+///
+/// A handful of `Cf` characters do render: the Arabic number signs, the
+/// Syriac abbreviation mark, the Arabic pound and disputed-end-of-ayah signs,
+/// and the Kaithi number signs. Those are visible glyphs, not hidden text, so
+/// they stay accepted.
 fn is_plain_char(c: char) -> bool {
     if c.is_control() {
         return false;
     }
-    !matches!(
+    !is_invisible_format(c)
+}
+
+/// Whether `c` is a Unicode format character (`Cf`) with no visible form.
+///
+/// The list is the whole `Cf` category minus the visible signs named on
+/// [`is_plain_char`]. It is written out because the crate is `std`-only and
+/// the standard library exposes no general-category lookup.
+fn is_invisible_format(c: char) -> bool {
+    matches!(
         c,
         '\u{00AD}'
-            | '\u{200B}'..='\u{200D}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202A}'..='\u{202E}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{2064}'
-            | '\u{2066}'..='\u{2069}'
+            | '\u{2066}'..='\u{206F}'
             | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{13430}'..='\u{1343F}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0001}'
+            | '\u{E0020}'..='\u{E007F}'
     )
 }
 

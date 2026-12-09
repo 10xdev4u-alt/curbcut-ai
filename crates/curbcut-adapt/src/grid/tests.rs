@@ -485,3 +485,70 @@ fn the_documented_rules_match_the_code() {
         assert!(doc.contains(rule), "docs/GRID.md does not state `{rule}`");
     }
 }
+
+#[test]
+fn label_validation_rejects_every_invisible_format_character() {
+    // Every `Cf` code point with no visible glyph, plus the line and paragraph
+    // separators, is not plain. A bidi mark renders nothing and reorders the
+    // characters around it, and a tag character can smuggle a hidden string
+    // (U+E0061..U+E007A spells lowercase ASCII with no glyph). docs/GRID.md
+    // says "no invisible format character", so the code must reject the whole
+    // set, not a sample of it.
+    let mut hidden = vec![
+        '\u{00AD}',
+        '\u{061C}',
+        '\u{180E}',
+        '\u{2028}',
+        '\u{2029}',
+        '\u{FEFF}',
+        '\u{E0001}',
+    ];
+    hidden.extend('\u{200B}'..='\u{200F}');
+    hidden.extend('\u{202A}'..='\u{202E}');
+    hidden.extend('\u{2060}'..='\u{2064}');
+    hidden.extend('\u{2066}'..='\u{206F}');
+    hidden.extend('\u{FFF9}'..='\u{FFFB}');
+    hidden.extend('\u{13430}'..='\u{1343F}');
+    hidden.extend('\u{1BCA0}'..='\u{1BCA3}');
+    hidden.extend('\u{1D173}'..='\u{1D17A}');
+    hidden.extend('\u{E0020}'..='\u{E007F}');
+    assert_eq!(hidden.len(), 159, "the whole invisible set is covered");
+    for character in hidden {
+        let label = format!("a{character}b");
+        assert_eq!(
+            validate_label(&label),
+            Err(LabelError::NotPlain),
+            "{character:?} is invisible and is not plain"
+        );
+        assert!(!is_plain_label(&label), "{character:?} is not plain");
+    }
+
+    // The rejection must not swallow visible text. A handful of `Cf` characters
+    // do render -- the Arabic and Kaithi number signs and the Syriac
+    // abbreviation mark -- and stay accepted, as do ordinary Arabic, Hebrew,
+    // Devanagari, Thai, combining marks, and punctuation.
+    let mut visible = vec!['\u{06DD}', '\u{070F}', '\u{08E2}', '\u{110BD}', '\u{110CD}'];
+    visible.extend('\u{0600}'..='\u{0605}');
+    visible.extend('\u{0890}'..='\u{0891}');
+    assert_eq!(visible.len(), 13, "the whole visible Cf set is accepted");
+    for character in visible {
+        let label = format!("a{character}b");
+        assert_eq!(
+            validate_label(&label),
+            Ok(()),
+            "{character:?} is a visible format character and is plain"
+        );
+    }
+    for plain in [
+        "שלום",
+        "مرحبا",
+        "नमस्ते",
+        "สวัสดี",
+        "e\u{0301}",
+        "Save & close (2)",
+        "Ünïcode",
+    ] {
+        assert_eq!(validate_label(plain), Ok(()), "{plain:?} should be plain");
+        assert!(is_plain_label(plain));
+    }
+}
