@@ -16,8 +16,10 @@
 //!   not a dialog.
 //! - **Overlaps are resolved deterministically.** A region at least
 //!   [`LayoutConfig::containment_ratio`] covered by a larger region in the same
-//!   layer is dropped, and every element is assigned to the region it overlaps
-//!   most, with ties going to the smaller region.
+//!   layer is dropped, except that `Main` covers only another `Main`: it is the
+//!   residual, so it never erases a more specific region. Every element is
+//!   assigned to the region it overlaps most, with ties going to the smaller
+//!   region.
 //! - **Reading order is stable.** Regions are ordered header, nav, main, aside,
 //!   footer, modal, floating; elements inside a region are ordered by position.
 //!

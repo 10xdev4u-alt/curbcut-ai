@@ -318,6 +318,27 @@ fn the_documented_rules_match_the_code() {
             "docs/LAYOUT_ANALYSIS.md does not state `{word}`"
         );
     }
+
+    // `dedup` drops a covered region unless the covering kind is `Main` and
+    // the candidate is not also `Main`, so the unqualified overlap rule that
+    // used to sit in docs/VISION.md and this module was false for a header,
+    // nav, aside, footer, or overlay covered by `Main`.
+    let vision = include_str!("../../../../docs/VISION.md");
+    let module = include_str!("../layout.rs");
+    let architecture = include_str!("../../../../docs/ARCHITECTURE.md");
+    for text in [vision, module, architecture] {
+        // The bullets wrap at different columns, so compare on one line.
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            !text.contains("is dropped, and every element")
+                && !text.contains("layer is dropped, the largest"),
+            "the layout docs state the overlap rule without the `Main` exception"
+        );
+        assert!(
+            text.contains("never erases a more specific region"),
+            "the layout docs do not say `Main` never erases a more specific region"
+        );
+    }
 }
 
 #[test]
@@ -341,4 +362,27 @@ fn a_one_pixel_wide_nav_element_on_a_negative_origin_viewport_is_assigned() {
     assert_eq!(kinds(&analysis), [RegionKind::Nav]);
     assert_eq!(analysis.reading_order(), [ElementId(1)]);
     assert_eq!(analysis.region_of(ElementId(1)), Some(RegionKind::Nav));
+}
+
+#[test]
+fn main_never_covers_a_more_specific_region() {
+    // `Main` is the residual, so it is the only kind that cannot erase a
+    // region it fully covers. A header covered 100% by a full-viewport main
+    // still survives, which is what docs/VISION.md and this module promise.
+    let mut graph = graph(vec![
+        element(1, 10, 10, 50, 50),
+        element(2, 500, 400, 50, 50),
+    ]);
+    graph.regions.push(Region {
+        kind: RegionKind::Main,
+        rect: Rect::new(0, 0, 1000, 800),
+        reading_order: 0,
+    });
+    graph.regions.push(Region {
+        kind: RegionKind::Header,
+        rect: Rect::new(0, 0, 1000, 100),
+        reading_order: 0,
+    });
+    let analysis = analyze(&graph);
+    assert_eq!(kinds(&analysis), [RegionKind::Header, RegionKind::Main]);
 }

@@ -283,8 +283,9 @@ Implemented in `crates/curbcut-vision/src/layout.rs`. See
   holds a dialog role; otherwise it is floating.
 - Overlaps are resolved deterministically: a region at least
   `containment_ratio` (default `0.85`) covered by a larger region in the same
-  layer is dropped, the largest region is never a modal, and every element is
-  assigned to the region it overlaps most.
+  layer is dropped, except that `Main` covers only another `Main` and never
+  erases a more specific region; the largest region is never a modal, and every
+  element is assigned to the region it overlaps most.
 - Reading order is header, nav, main, aside, footer, modal, floating; elements
   inside a region are ordered by `(y, x, id)`.
 - `LayoutConfig::clamped` bounds every ratio to `0.0..=1.0` and falls back to
