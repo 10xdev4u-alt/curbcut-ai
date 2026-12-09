@@ -17,8 +17,9 @@ every overlay target to a minimum edge and keeps targets apart. `CC-072`.
 3. **Targets keep their spacing.** `MIN_SPACING_PX` is `8`. After fitting, two
    targets closer than the spacing are pushed apart along the axis that needs
    the smaller move, away from each other, in input order. Separation repeats
-   until a pass moves nothing, up to a fixed pass limit, and a pair that is
-   still too close is reported on the later target as `clipped`.
+   until a pass moves nothing, within a bound of one pass per target and never
+   fewer than 512 passes, and a pair that is still too close is reported on the
+   later target as `clipped`.
 
 The layout reads ids and rectangles only; it never sees screen content.
 
@@ -42,7 +43,7 @@ The layout reads ids and rectangles only; it never sees screen content.
 `layout` keeps the input order. A pair is separated along the axis that needs
 the smaller move, away from each other; separation repeats until a pass moves
 nothing. If the bounds prevent the full move, or a pair has still not settled
-at the pass limit, the later target is clamped and marked `clipped`.
+at the pass bound, the later target is clamped and marked `clipped`.
 
 ## Profile
 
