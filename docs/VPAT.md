@@ -42,7 +42,7 @@ limit and the test that backs the claim.
 | 2.4.7 Focus Visible | AA | Not Assessed | Visible focus ring, ≥ 3:1. Manual procedure only — no result recorded: docs/A11Y_AUDIT.md#247-focus-visible. |
 | 2.4.11 Focus Not Obscured | AA | Supports | The overlay never covers the focused control without a dismiss affordance. Verified by automated test: crates/curbcut-adapt/src/dim/tests.rs#the_focused_control_is_left_undimmed. |
 | 2.5.7 Dragging Movements | AA | Not Assessed | We do not introduce dragging; our controls are click/keyboard. Manual procedure only — no result recorded: docs/A11Y_AUDIT.md#257-dragging-movements. |
-| 2.5.8 Target Size (Minimum) | AA | Supports | Our targets ≥ 24 px; large mode ≥ 60 px. Verified by automated test: crates/curbcut-render/src/targets/tests.rs#a_small_target_is_scaled_up_to_the_minimum. |
+| 2.5.8 Target Size (Minimum) | AA | Partially Supports | Our overlay targets are scaled to at least 60 px. Except a target with no area or one the overlay bounds cannot hold, which is reported as clipped. Verified by automated test: crates/curbcut-render/src/targets/tests.rs#a_target_that_cannot_meet_the_minimum_is_clamped_and_marked_clipped. |
 | 3.1.1 Language of Page | A | Supports | We detect and declare the language of the overlay. Verified by automated test: crates/curbcut-understand/src/jargon/tests.rs#locales_are_normalised. |
 | 3.1.3 Unusual Words | AAA | Supports | Jargon dictionary + definitions. Verified by automated test: crates/curbcut-understand/src/jargon/tests.rs#a_user_entry_overrides_a_builtin. |
 | 3.1.4 Abbreviations | AAA | Supports | Acronym expansion. Verified by automated test: crates/curbcut-understand/src/jargon/tests.rs#known_acronyms_are_expanded_with_offsets. |
@@ -60,7 +60,7 @@ limit and the test that backs the claim.
 | 4.1.2 Name, Role, Value | A | Supports | All our controls expose name/role/state via the platform API. Verified by automated test: crates/curbcut-a11y/src/mapping.rs#every_table_row_maps_to_a_concrete_role. |
 | 4.1.3 Status Messages | AA | Not Assessed | Our status changes are announced to screen readers. Manual procedure only — no result recorded: docs/A11Y_AUDIT.md#413-status-messages. |
 
-**Draft summary:** 13 Supports, 7 Partially Supports, 0 Not Applicable, 19 Not Assessed, across 39 criteria.
+**Draft summary:** 12 Supports, 8 Partially Supports, 0 Not Applicable, 19 Not Assessed, across 39 criteria.
 
 ## Human review
 
