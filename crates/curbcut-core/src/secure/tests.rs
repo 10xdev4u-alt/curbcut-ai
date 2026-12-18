@@ -245,6 +245,46 @@ fn the_documents_say_what_each_debug_prints() {
     );
 }
 
+/// The `docs/ARCHITECTURE.md` bullet that describes the two secure buffers,
+/// from its first line to the next bullet, with its line breaks collapsed.
+fn architecture_buffers_bullet(text: &str) -> String {
+    let mut taken = Vec::new();
+    let mut started = false;
+    for line in text.lines() {
+        if !started {
+            if line.contains("`SecureBuffer` is an owned byte buffer") {
+                started = true;
+                taken.push(line.trim_start_matches('-').trim());
+            }
+            continue;
+        }
+        if line.starts_with("- ") || line.trim().is_empty() {
+            break;
+        }
+        taken.push(line.trim());
+    }
+    assert!(started, "docs/ARCHITECTURE.md describes the secure buffers");
+    taken.join(" ")
+}
+
+/// `docs/SECURE_BUFFERS.md` and `docs/ARCHITECTURE.md` must give the same
+/// `Debug` spec: a length, and for `SecureBuffer` the `zeroized` flag.
+#[test]
+fn the_architecture_doc_names_the_zeroized_flag_too() {
+    let architecture = include_str!("../../../../docs/ARCHITECTURE.md");
+    let bullet = architecture_buffers_bullet(architecture);
+    assert!(
+        bullet.contains("zeroized"),
+        "docs/ARCHITECTURE.md says `Debug` prints a length and omits \
+         `SecureBuffer`'s `zeroized` flag, which `docs/SECURE_BUFFERS.md` \
+         names: `{bullet}`"
+    );
+    assert!(
+        bullet.contains("length"),
+        "docs/ARCHITECTURE.md no longer says `Debug` prints a length: `{bullet}`"
+    );
+}
+
 #[test]
 fn clones_drop_independently() {
     reset_zeroized_on_drop();
