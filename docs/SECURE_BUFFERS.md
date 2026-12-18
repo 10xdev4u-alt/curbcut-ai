@@ -23,10 +23,12 @@ safe, and it is not a substitute for not storing content at all.
 | `SecureText` | UTF-8 bytes | Recognized text, captions |
 
 Both own a `Vec<u8>`, fill it with `GUARD_BYTE` on drop — live bytes and spare
-capacity alike — and implement `Debug` by printing the **length** and nothing
-else. Neither implements a logging
-format: `SecureText` deliberately has no `Display`, so `{}` and `.to_string()`
-cannot be used to emit content. Read it through `as_str` at the point of use.
+capacity alike — and implement `Debug` without their bytes: `SecureText` prints
+the byte length, and `SecureBuffer` prints the length and a `zeroized` flag, so
+a log line can show the hygiene state without showing content. Neither
+implements a logging format: `SecureText` deliberately has no `Display`, so `{}`
+and `.to_string()` cannot be used to emit content. Read it through `as_str` at
+the point of use.
 
 ## Why `SecureText` is not a `String`
 
@@ -68,7 +70,8 @@ it does not read freed memory, which would be undefined behaviour.
 
 ## Rules
 
-- Never log a buffer's bytes. `Debug` prints a length; use it.
+- Never log a buffer's bytes. `Debug` prints metadata — a length, and for
+  `SecureBuffer` a `zeroized` flag — never content; use it.
 - Read text through `as_str` at the point of use, then let the buffer drop.
 - Do not retain a clone past the owner's lifetime.
 - Do not add `unsafe` to zeroize a `String`. Store text in `SecureText`.

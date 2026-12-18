@@ -10,9 +10,10 @@
 //! Safe Rust cannot reach into a [`String`]'s allocation, so [`SecureText`] is
 //! byte-backed rather than a `String` and hands out a `&str` only while it is
 //! alive. [`SecureBuffer`] is the byte form; [`SecureText`] is the UTF-8 form.
-//! Both print a length, never their bytes, and both count drops so a test can
-//! prove the overwrite happened. `SecureText` deliberately has no `Display`,
-//! so `{}` and `.to_string()` cannot be used to emit content. See
+//! Both print metadata, never their bytes: a length, and for [`SecureBuffer`] a
+//! `zeroized` flag. Both count drops so a test can prove the overwrite
+//! happened. `SecureText` deliberately has no `Display`, so `{}` and
+//! `.to_string()` cannot be used to emit content. See
 //! [`../../../docs/SECURE_BUFFERS.md`](../../../docs/SECURE_BUFFERS.md).
 
 use std::fmt;
