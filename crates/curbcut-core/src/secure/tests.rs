@@ -167,6 +167,84 @@ fn debug_prints_a_length_and_never_the_bytes() {
     );
 }
 
+/// The module documentation (the `//!` block) of `secure.rs`, on one line.
+fn module_doc() -> String {
+    include_str!("../secure.rs")
+        .lines()
+        .filter_map(|line| line.strip_prefix("//!"))
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The paragraph of `docs/SECURE_BUFFERS.md` that introduces the two types,
+/// with its line breaks collapsed.
+fn types_paragraph() -> String {
+    let doc = include_str!("../../../../docs/SECURE_BUFFERS.md");
+    let start = doc
+        .find("Both own a `Vec<u8>`")
+        .expect("docs/SECURE_BUFFERS.md has the two-types paragraph");
+    let end = doc[start..]
+        .find("\n\n")
+        .map_or(doc.len(), |index| start + index);
+    doc[start..end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `SecureBuffer`'s `Debug` prints `len` and `zeroized`; `SecureText`'s prints
+/// `len` only. The docs once said both print the length "and nothing else",
+/// which was false for the buffer.
+#[test]
+fn a_buffer_debug_prints_the_zeroized_flag() {
+    let buffer = SecureBuffer::from_slice(b"SCREEN-TEXT-9F3A");
+    let rendered = format!("{buffer:?}");
+    assert!(
+        rendered.contains("zeroized: "),
+        "`SecureBuffer`'s Debug prints the hygiene state, got `{rendered}`"
+    );
+
+    let text = SecureText::new("SCREEN-TEXT-9F3A");
+    let rendered = format!("{text:?}");
+    assert!(
+        !rendered.contains("zeroized"),
+        "`SecureText`'s Debug prints only its length, got `{rendered}`"
+    );
+}
+
+#[test]
+fn the_documents_say_what_each_debug_prints() {
+    for (name, text) in [
+        (
+            "docs/SECURE_BUFFERS.md",
+            include_str!("../../../../docs/SECURE_BUFFERS.md"),
+        ),
+        ("secure.rs", include_str!("../secure.rs")),
+    ] {
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            !text.contains("and nothing else"),
+            "{name} says both `Debug` implementations print a length and nothing \
+             else, but `SecureBuffer` also prints `zeroized`"
+        );
+    }
+
+    let paragraph = types_paragraph();
+    assert!(
+        paragraph.contains("zeroized") && paragraph.contains("byte length"),
+        "docs/SECURE_BUFFERS.md does not say that `SecureText` prints the byte \
+         length and `SecureBuffer` also prints `zeroized`: `{paragraph}`"
+    );
+
+    let module = module_doc();
+    assert!(
+        module.contains("zeroized") && module.contains("metadata"),
+        "the `secure` module doc does not name the metadata each `Debug` prints: \
+         `{module}`"
+    );
+}
+
 #[test]
 fn clones_drop_independently() {
     reset_zeroized_on_drop();
