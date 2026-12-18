@@ -1044,7 +1044,8 @@ Implemented in `crates/curbcut-core/src/secure.rs`. See
 - `SecureBuffer` is an owned byte buffer and `SecureText` a UTF-8 view over
   one. Both overwrite themselves with `GUARD_BYTE` on drop, so a frame, a
   recognized phrase, or a sealed cache value cannot be read back from freed
-  memory. `Debug` prints a length, never bytes.
+  memory. `Debug` prints metadata, never bytes: a length, and for
+  `SecureBuffer` a `zeroized` flag.
 - The buffers count their own drops on a thread-local counter, exposed as a
   `#[doc(hidden)]` test hook so a test can prove the overwrite without reading
   freed memory.
