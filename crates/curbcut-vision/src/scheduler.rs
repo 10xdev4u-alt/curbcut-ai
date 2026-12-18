@@ -5,7 +5,9 @@
 //!
 //! Rules:
 //!
-//! - A protected frame is never analyzed and never changes scheduler state.
+//! - A protected frame is never analyzed and never advances the motion baseline
+//!   or the coalescing window, though the `offered` and `protected` counters
+//!   still rise.
 //! - A frame whose motion against the previous frame is below the threshold is
 //!   skipped.
 //! - A moving frame inside the coalescing window is skipped, so a burst of
@@ -131,8 +133,9 @@ impl Scheduler {
 
     /// The reason a frame was skipped, or `None` when it should be analyzed.
     ///
-    /// This is the whole decision. It updates scheduler state only for
-    /// unprotected frames.
+    /// This is the whole decision. It advances the motion baseline and the
+    /// coalescing window only for unprotected frames; the counters count every
+    /// offered frame, protected included.
     pub fn decide(&mut self, frame: &VisionFrame<'_>) -> Option<SkipReason> {
         self.stats.offered += 1;
 
@@ -262,20 +265,29 @@ mod tests {
     }
 
     #[test]
-    fn a_protected_frame_is_never_analyzed_and_changes_no_state() {
+    fn a_protected_frame_advances_no_motion_state_but_counts_as_offered() {
         let mut scheduler = Scheduler::default();
         let pixels = solid(1);
         let protected = frame(1, 0, &pixels).protected();
         assert!(!scheduler.should_analyze(&protected));
-        assert_eq!(scheduler.stats().protected, 1);
-        assert_eq!(scheduler.stats().analyzed, 0);
-        assert!(scheduler.previous.is_none(), "state must not advance");
+        let stats = scheduler.stats();
+        assert_eq!(stats.offered, 1, "a protected frame is still offered");
+        assert_eq!(stats.protected, 1);
+        assert_eq!(stats.analyzed, 0);
+        assert!(
+            scheduler.previous.is_none(),
+            "the motion baseline must not advance"
+        );
+        assert!(
+            scheduler.last_analyzed_at.is_none(),
+            "the coalescing window must not move"
+        );
 
         assert!(scheduler.should_analyze(&frame(2, 16, &solid(2))));
     }
 
     #[test]
-    fn a_protected_frame_after_an_analyzed_frame_changes_no_state() {
+    fn a_protected_frame_after_an_analyzed_frame_advances_no_motion_state() {
         let mut scheduler = Scheduler::default();
         assert!(scheduler.should_analyze(&frame(1, 0, &solid(1))));
         let previous = scheduler.previous.clone();
@@ -393,6 +405,86 @@ mod tests {
         assert_eq!(
             scheduler.decide(&frame(4, 1000, &solid(1)).protected()),
             Some(SkipReason::Protected)
+        );
+    }
+
+    /// The text of a doc comment with its `//!` or `///` prefixes removed, one
+    /// line per source line. Stripping the prefixes matters: joining them into
+    /// the sentence leaves `///` in the middle, so a wrapped stale sentence
+    /// would not match.
+    fn doc_lines(text: &str) -> String {
+        text.lines()
+            .map(|line| {
+                let line = line.trim_start();
+                let line = line
+                    .strip_prefix("//!")
+                    .or_else(|| line.strip_prefix("///"))
+                    .unwrap_or(line);
+                line.trim()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// The paragraph that contains `anchor`, with whitespace collapsed.
+    fn paragraph_with(text: &str, anchor: &str) -> String {
+        let start = text.find(anchor).expect("the anchor is in the docs");
+        let before = text[..start].rfind("\n\n").map_or(0, |index| index + 2);
+        let after = text[start..]
+            .find("\n\n")
+            .map_or(text.len(), |index| start + index);
+        collapse(&text[before..after])
+    }
+
+    fn collapse(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn the_document_says_protected_frames_still_count() {
+        let vision = include_str!("../../../docs/VISION.md");
+        let source = include_str!("scheduler.rs");
+        let docs = doc_lines(
+            source
+                .split("#[cfg(test)]")
+                .next()
+                .expect("the scheduler source has module docs"),
+        );
+        for text in [vision, &docs] {
+            // The bullets wrap at different columns, so compare on one line.
+            let text = collapse(text);
+            for stale in [
+                "scheduler state does not advance",
+                "never changes scheduler state",
+                "updates scheduler state only for unprotected frames",
+            ] {
+                assert!(
+                    !text.contains(stale),
+                    "the scheduler docs claim a protected frame changes no scheduler \
+                     state, but `decide` increments `offered` and `protected`: `{stale}`"
+                );
+            }
+        }
+
+        // Each site must say both halves itself. A whole-source check would let
+        // one site drop "counters" while another still contains the word.
+        let row = vision
+            .lines()
+            .find(|line| line.contains("| `Protected` |"))
+            .expect("docs/VISION.md has a Protected row");
+        assert!(
+            row.contains("motion baseline") && row.contains("counters"),
+            "the VISION Protected row does not separate the motion state from the counters"
+        );
+        let module = paragraph_with(&docs, "A protected frame is never analyzed");
+        assert!(
+            module.contains("motion baseline") && module.contains("counters"),
+            "the scheduler module doc does not separate the motion state from the counters"
+        );
+        let decide = paragraph_with(&docs, "This is the whole decision");
+        assert!(
+            decide.contains("motion baseline") && decide.contains("counters"),
+            "decide's doc does not separate the motion state from the counters"
         );
     }
 

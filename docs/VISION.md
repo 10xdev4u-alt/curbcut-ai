@@ -22,7 +22,7 @@ detection, OCR, and icon captioning. All inference is on-device.
 
 | Reason | Meaning |
 | --- | --- |
-| `Protected` | The frame is protected. Never analyzed, and scheduler state does not advance. |
+| `Protected` | The frame is protected. Never analyzed, and the motion baseline and coalescing window do not advance; the `offered` and `protected` counters still rise. |
 | `Static` | Motion against the previous frame is below the threshold. |
 | `Coalesced` | Motion is above the threshold, but a frame was analyzed inside the coalescing window. |
 
